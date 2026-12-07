@@ -4,17 +4,24 @@ import re
 import socket
 import threading
 import time
+from collections import OrderedDict
+from datetime import datetime, timezone
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from google_rows import sheet_values, signature
+import app_updater
 
-HOST, PORT = '127.0.0.1', 8874
-APP_ID = 'pallet-finder-google-v1'
+HOST, PORT = '127.0.0.1', 8875
+APP_ID = 'pallet-finder-google-v2'
 MAX_BYTES = 40 * 1024 * 1024
 ALLOWED_ORIGINS = {'null', f'http://127.0.0.1:{PORT}', f'http://localhost:{PORT}'}
 slots = threading.BoundedSemaphore(2)
+book_cache=OrderedDict()
+book_locks={}
+cache_lock=threading.Lock()
 
 
 class AccessError(Exception):
@@ -30,16 +37,16 @@ class GoogleRedirects(HTTPRedirectHandler):
         return super().redirect_request(request, fp, code, message, headers, new_url)
 
 
-def download_workbook(sheet_id, resource_key=''):
+def _download_workbook(sheet_id, resource_key=''):
     if not isinstance(sheet_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,200}', sheet_id):
         raise ValueError('Некорректная ссылка Google-таблицы.')
     if not isinstance(resource_key, str) or (resource_key and not re.fullmatch(r'[A-Za-z0-9_-]{1,200}', resource_key)):
         raise ValueError('Некорректный ключ доступа в ссылке.')
     # Construct the URL ourselves: no arbitrary hosts, ports, credentials or URLs.
-    url = f'https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx&_pf={time.time_ns()}'
+    url = f'https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=xlsx'
     if resource_key:
         url += '&resourcekey=' + quote(resource_key, safe='')
-    request = Request(url, headers={'User-Agent': 'PalletFinder/1.0'})
+    request = Request(url, headers={'User-Agent': 'PalletFinder/2.0', 'Cache-Control':'no-cache'})
     opener = build_opener(GoogleRedirects())
     with opener.open(request, timeout=25) as response:
         if int(response.headers.get('Content-Length', 0)) > MAX_BYTES:
@@ -53,6 +60,39 @@ def download_workbook(sheet_id, resource_key=''):
         header['Content-Disposition'] = response.headers.get('Content-Disposition', '')
         name = header.get_filename() or 'Google Таблица.xlsx'
         return data, str(name).replace('\r', '').replace('\n', '')[:300]
+
+
+def download_workbook(sheet_id,resource_key='',force=False):
+    if not isinstance(sheet_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,200}',sheet_id):raise ValueError('Некорректная ссылка Google-таблицы.')
+    if not isinstance(resource_key,str):raise ValueError('Некорректный ключ доступа.')
+    key=(sheet_id,resource_key);requested=time.time()
+    with cache_lock:lock=book_locks.setdefault(key,threading.Lock())
+    with lock:
+        with cache_lock:
+            cached=book_cache.get(key)
+            if cached and ((not force and time.time()-cached['time']<15) or cached['time']>=requested):return cached['data'],cached['name']
+        data,name=_download_workbook(sheet_id,resource_key)
+        with cache_lock:
+            book_cache[key]={'data':data,'name':name,'time':time.time(),'parsed':{}}
+            book_cache.move_to_end(key)
+            while len(book_cache)>4 or sum(len(v['data']) for v in book_cache.values())>80*1024*1024:book_cache.popitem(last=False)
+        return data,name
+
+
+def selected_values(sheet_id,resource_key,sheet,previous,force=False):
+    if not isinstance(sheet,str) or not 1<=len(sheet)<=200:raise ValueError('Выберите лист Google-таблицы.')
+    data,name=download_workbook(sheet_id,resource_key,force)
+    with cache_lock:
+        cached=book_cache.get((sheet_id,resource_key));parsed=cached['parsed'].get(sheet) if cached else None
+        fetched=cached['time'] if cached else time.time()
+    if parsed is None:
+        rows=sheet_values(data,sheet);name=name.removesuffix('.xlsx');parsed={'rows':rows,'signature':signature(name,sheet,rows),'name':name}
+        with cache_lock:
+            current=book_cache.get((sheet_id,resource_key))
+            if current and current['data'] is data:current['parsed'][sheet]=parsed
+    result={'signature':parsed['signature'],'name':parsed['name'],'sheet':sheet,'fetchedAt':datetime.fromtimestamp(fetched,timezone.utc).isoformat(),'unchanged':previous==parsed['signature']}
+    if not result['unchanged']:result['rows']=parsed['rows']
+    return result
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,7 +138,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             self.json(403, {'error': 'Недопустимый источник запроса.'})
         elif self.path == '/health':
-            self.json(200, {'app': APP_ID})
+            self.json(200, {'app': APP_ID,'version':app_updater.CURRENT_VERSION})
+        elif self.path in ('/api/app-update','/api/app-update?force=1'):
+            try:self.json(200,app_updater.latest(force='force=1' in self.path))
+            except Exception:self.json(502,{'error':'Не удалось проверить GitHub. Проверьте интернет и повторите позже.','currentVersion':app_updater.CURRENT_VERSION})
         else:
             self.json(404, {'error': 'Неизвестный запрос.'})
 
@@ -106,7 +149,14 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             self.json(403, {'error': 'Недопустимый источник запроса.'})
             return
-        if self.path != '/api/google-sheet':
+        if self.path=='/api/app-close':
+            self.json(200,{'closing':True});threading.Timer(.6,self.server.shutdown).start();return
+        if self.path=='/api/app-update/install':
+            try:
+                version=app_updater.install();self.json(200,{'installedVersion':version,'restarting':True});threading.Timer(.8,self.server.shutdown).start()
+            except Exception as error:self.json(400,{'error':str(error)})
+            return
+        if self.path not in ('/api/google-sheet','/api/google-sheet/rows'):
             self.json(404, {'error': 'Неизвестный запрос.'})
             return
         try:
@@ -120,6 +170,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(429, {'error': 'Уже идёт загрузка таблицы. Повторите через несколько секунд.'})
                 return
             try:
+                if self.path.endswith('/rows'):
+                    result=selected_values(payload.get('id'),payload.get('resourceKey',''),payload.get('sheet'),payload.get('signature'),payload.get('force') is True)
+                    self.json(200,result);return
                 data, name = download_workbook(payload.get('id'), payload.get('resourceKey', ''))
             finally:
                 slots.release()

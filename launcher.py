@@ -6,12 +6,14 @@ import os
 import subprocess
 import sys
 import webbrowser
+import time
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import urlopen,Request
 
 from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer
+from app_updater import CURRENT_VERSION,active_update,version
 
-VERSION = '1.1.0'
+VERSION = CURRENT_VERSION
 FROZEN = bool(getattr(sys, 'frozen', False))
 RESOURCES = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))
 SOURCE_NAME = 'Поиск палет.html'
@@ -83,10 +85,21 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--self-check':
         self_check(sys.argv[2])
         return
-    html = prepare_html()
+    if FROZEN:
+        update=active_update(VERSION)
+        if update:
+            environment=os.environ.copy();environment['PYINSTALLER_RESET_ENVIRONMENT']='1'
+            subprocess.Popen([str(update)],env=environment,creationflags=subprocess.CREATE_NO_WINDOW);return
     if server_ready():
-        open_window(html)
-        return
+        with urlopen(f'http://{HOST}:{PORT}/health',timeout=2) as response:state=json.load(response)
+        if version(state.get('version','0.0.0'))>=version(VERSION):
+            existing=app_directory()/SOURCE_NAME
+            open_window(existing if existing.exists() else prepare_html());return
+        with urlopen(Request(f'http://{HOST}:{PORT}/api/app-close',data=b'{}',headers={'Content-Type':'application/json'}),timeout=2):pass
+        for _ in range(40):
+            if not server_ready():break
+            time.sleep(.2)
+    html = prepare_html()
     try:
         server = ThreadingHTTPServer((HOST, PORT), Handler)
     except OSError:

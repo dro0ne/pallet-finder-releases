@@ -1,0 +1,35 @@
+window.AppUpdates=(()=>{
+  const API='http://127.0.0.1:8875',PREF='pallet-finder-update-check';let info=null,busy=false;
+  function render(){
+    $('updateCurrent').textContent=info?.currentVersion||document.querySelector('meta[name="app-version"]').content;
+    $('updateLatest').textContent=info?.latestVersion||'—';
+    $('installUpdate').hidden=!info?.available;$('installUpdate').disabled=busy;
+    $('appUpdateBtn').classList.toggle('has-update',!!info?.available);
+    $('updateDescription').textContent=info?.available?'Новая версия готова к установке. Данные сверки сохранятся, приложение перезапустится.':info?'Установлена актуальная версия.':'Проверяем новые версии на GitHub…';
+  }
+  async function check(force=false){
+    if(busy)return;busy=true;$('checkUpdate').disabled=true;$('updateError').textContent='';
+    try{
+      const response=await fetch(API+'/api/app-update'+(force?'?force=1':''),{credentials:'omit',signal:AbortSignal.timeout(20000)}),data=await response.json();
+      if(!response.ok)throw Error(data.error||'Не удалось проверить обновление.');
+      info=data;render();
+    }catch(e){if($('updateDialog').open)$('updateError').textContent='Не удалось проверить обновления. Проверьте интернет и запустите приложение через EXE.';}
+    finally{busy=false;$('checkUpdate').disabled=false;render();}
+  }
+  $('appUpdateBtn').onclick=()=>{$('updateDialog').showModal();render();void check();};
+  $('checkUpdate').onclick=()=>void check(true);
+  $('installUpdate').onclick=async()=>{
+    if(!info?.available||busy)return;
+    if(!persist()){$('updateError').textContent='Не удалось сохранить данные перед перезапуском. Скачайте результаты и освободите место в браузере.';return;}busy=true;render();$('updateError').textContent='';$('updateDescription').textContent='Загружаем новую версию. После проверки файл запустится автоматически…';
+    try{
+      const response=await fetch(API+'/api/app-update/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',signal:AbortSignal.timeout(120000)}),data=await response.json();
+      if(!response.ok)throw Error(data.error||'Не удалось установить обновление.');
+      $('updateDescription').textContent='Обновление загружено. Открывается новая версия приложения…';
+    }catch(e){busy=false;$('updateError').textContent=e.message;render();}
+  };
+  try{$('autoUpdateCheck').checked=localStorage.getItem(PREF)!=='off';}catch{}
+  $('autoUpdateCheck').onchange=()=>{try{localStorage.setItem(PREF,$('autoUpdateCheck').checked?'on':'off');}catch{}};
+  setTimeout(()=>{if($('autoUpdateCheck').checked)void check();},15000);
+  setInterval(()=>{if($('autoUpdateCheck').checked&&!document.hidden)void check();},3600000);
+  return {check};
+})();

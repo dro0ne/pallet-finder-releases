@@ -4,12 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<meta name="app-version" content="2.0.0">
 <title>Поиск палет · Склад</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23122030'/%3E%3Cpath d='M10 15l14-7 14 7v17l-14 8-14-8zM10 15l14 8 14-8M24 23v17' fill='none' stroke='%237ce0b8' stroke-width='3'/%3E%3C/svg%3E">
 <style>:root{color-scheme:dark;--bg:#0a111b;--panel:#111d2b;--panel2:#142232;--field:#0b1521;--ink:#eef3fa;--muted:#97a9be;--border:#263548;--accent:#7ce0b8;--accent-ink:#082b20;--blue:#8ebeff;--warn:#ffd28a;--red:#ff9ba5;--shadow:0 12px 35px #00000014}
 :root[data-theme=light]{color-scheme:light;--bg:#f1f5f9;--panel:#ffffff;--panel2:#f6f8fc;--field:#ffffff;--ink:#172a3d;--muted:#586d83;--border:#d6e0e9;--accent:#147853;--accent-ink:#ffffff;--blue:#2263ad;--warn:#926000;--red:#b72f46;--shadow:0 10px 24px #24364d08}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Segoe UI',Arial,sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.42;cursor:default}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}[hidden]{display:none!important}svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}.svg-library{display:none}.topbar{height:88px;padding:0 42px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--panel)}.brand{display:flex;align-items:center;gap:12px}.brand-icon{width:44px;height:44px;background:var(--accent);color:var(--accent-ink);border-radius:12px;display:grid;place-items:center}.brand-icon svg{width:28px;height:28px}.brand strong{display:block;font-size:19px;letter-spacing:-.3px}.brand span{display:block;font-size:14px;color:var(--muted)}.header-right{display:flex;align-items:center;gap:12px}.offline{font-size:14px;color:var(--muted);margin-right:12px;display:flex;gap:8px;align-items:center}.offline span{width:7px;height:7px;background:var(--accent);border-radius:50%}.icon-btn{width:38px;height:38px;display:grid;place-items:center;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:9px;font-size:20px}.icon-btn:hover{color:var(--ink);background:var(--panel2)}main{max-width:1396px;padding:38px 42px 0;margin:auto}.page-heading{display:flex;gap:20px;align-items:center;justify-content:space-between;margin-bottom:26px}.eyebrow{font-size:12px;letter-spacing:1.8px;font-weight:650;color:var(--muted)}h1{font-size:30px;font-weight:650;letter-spacing:-1px;margin:6px 0 8px;line-height:1.3}h1 span{color:var(--muted);font-weight:400}.page-heading p{margin:0;color:var(--muted)}.button,.primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:11px 17px;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap;min-height:43px}.button{background:var(--panel2);border:1px solid var(--border);color:var(--ink)}.button:hover:not(:disabled){border-color:var(--muted)}.primary{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent)}.primary:hover:not(:disabled){filter:brightness(1.09)}.base-bar{display:flex;align-items:center;gap:13px;border:1px solid var(--border);border-radius:12px;padding:15px 20px;margin-bottom:22px;background:var(--panel)}.file-icon{width:35px;height:40px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent);border-radius:6px;display:grid;place-items:center;font-size:18px;font-weight:700;background:color-mix(in srgb,var(--accent) 6%,transparent)}.base-info{min-width:0;flex:1}.base-info b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.base-info>span{display:block;color:var(--muted);font-size:13px;margin-top:2px}.base-meta{padding-right:18px;border-right:1px solid var(--border);text-align:right}.base-meta b,.base-meta span{display:block;font-size:13px}.base-meta span{color:var(--muted)}.text-btn{border:0;background:transparent;color:var(--muted);padding:8px;font-size:14px}.text-btn:hover:not(:disabled){color:var(--accent)}.workspace{display:grid;grid-template-columns:420px 1fr;gap:22px}.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}.tabs{display:flex;border-bottom:1px solid var(--border);padding:0 22px;gap:22px}.tab{background:transparent;border:0;color:var(--muted);padding:18px 0 15px;display:flex;gap:8px;align-items:center;font-size:14px;border-bottom:2px solid transparent;position:relative;bottom:-1px}.tab.active{color:var(--accent);border-color:var(--accent)}.tab svg{width:18px;height:18px}.panel-inner{padding:27px 26px}.accent{color:var(--accent)}h2{font-size:21px;line-height:1.35;letter-spacing:-.4px;margin:7px 0 9px}.panel-inner p{color:var(--muted);font-size:14px;margin:0 0 23px}.panel-inner label,dialog label{font-size:14px;font-weight:600;display:block;margin:0 0 8px}input,textarea,select{background:var(--field);color:var(--ink);border:1px solid var(--border);border-radius:8px;width:100%;padding:12px 13px;outline:none}input::placeholder,textarea::placeholder{color:var(--muted);opacity:.7}input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent)}.scan-field{position:relative;margin-bottom:12px}.scan-field svg{position:absolute;top:17px;left:15px;color:var(--muted)}.scan-field input{padding:15px 12px 15px 45px;font-family:Consolas,monospace;font-size:17px;min-width:0}.wide{width:100%;min-height:48px}kbd{font:12px 'Segoe UI',sans-serif;padding:1px 5px;border:1px solid currentColor;border-radius:4px;opacity:.65;margin-left:auto}.input-note{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:23px}.input-note svg{width:16px;height:16px;color:var(--accent)}textarea{resize:vertical;min-height:120px;font-family:Consolas,monospace;font-size:15px}.batch-toolbar{display:flex;align-items:center;justify-content:space-between;margin:9px 0 17px;gap:8px}.batch-toolbar .button{padding:8px 10px;font-size:13px}.batch-toolbar span{font-size:12px;color:var(--muted)}.panel-inner .small{font-size:12px;margin:12px 0 0}.result-panel{min-height:377px;display:flex;flex-direction:column;background:radial-gradient(ellipse at 60% 5%,color-mix(in srgb,var(--accent) 4%,transparent),transparent 80%),var(--panel)}.result-empty{text-align:center;padding:35px 20px;margin:auto}.target-icon{width:66px;height:66px;display:grid;place-items:center;border:1px solid var(--border);background:var(--panel2);border-radius:18px;margin:0 auto 24px;color:var(--muted)}.target-icon svg{width:34px;height:34px}.result-empty h2{font-weight:500;font-size:23px;margin-top:7px}.result-empty p{font-size:14px;color:var(--muted);margin:10px 0 24px}.keycap{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--border);border-radius:7px;font-size:12px;color:var(--muted)}.keycap svg{width:16px;height:16px}.result-content{padding:27px 32px;width:100%}.result-top{display:flex;justify-content:space-between;align-items:center}.status{border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);border-radius:5px;padding:3px 8px;font-size:12px;color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);white-space:nowrap;display:inline-block}.status.review{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 25%,transparent);background:color-mix(in srgb,var(--warn) 6%,transparent)}.status.missing{color:var(--red);border-color:color-mix(in srgb,var(--red) 25%,transparent);background:color-mix(in srgb,var(--red) 6%,transparent)}.result-serial{font:15px Consolas,monospace;color:var(--muted);margin-top:22px;overflow-wrap:anywhere}.pallet-number{font-size:60px;font-weight:600;line-height:1.15;letter-spacing:-2px;color:var(--accent);margin:4px 0 10px}.result-content h3{margin:0;font-size:18px;font-weight:500}.result-details{display:flex;gap:28px;margin-top:23px;border-top:1px solid var(--border);padding-top:17px}.result-details span{display:block;font-size:12px;color:var(--muted)}.result-details b{font-size:14px;font-weight:500}.result-message{margin:18px 0 0;font-size:14px;color:var(--muted)}.result-not-found{font-size:32px;letter-spacing:-1px;color:var(--red);margin:25px 0 12px}.match-list{display:grid;gap:10px;margin-top:16px;max-height:225px;overflow:auto}.match-item{padding:12px;border:1px solid var(--border);border-radius:8px;font-size:14px;display:flex;gap:15px;align-items:center}.match-item strong{color:var(--accent);font-size:19px;white-space:nowrap}.match-item small{display:block;color:var(--muted)}.history{margin-top:24px}.section-heading{display:flex;justify-content:space-between;align-items:center;padding:23px 26px 19px;gap:15px}.section-heading h2{font-size:19px;margin:0;display:flex;align-items:center;gap:10px}.count{font-size:12px;color:var(--muted);background:var(--panel2);padding:2px 8px;border:1px solid var(--border);border-radius:6px;letter-spacing:0}.section-heading p{font-size:13px;color:var(--muted);margin:4px 0 0}.actions{display:flex;align-items:center;gap:10px}.results-toolbar{display:flex;justify-content:space-between;align-items:center;padding:0 26px 18px;gap:16px}.filters{display:flex;gap:3px;flex-wrap:wrap}.filter{border:0;border-radius:6px;color:var(--muted);background:transparent;padding:7px 11px;font-size:13px}.filter b{font-weight:400;margin-left:5px;opacity:.8}.filter.active{color:var(--ink);background:var(--panel2)}.table-search{font-size:13px;max-width:230px;padding:8px 11px}.table-wrap{overflow:auto;border-top:1px solid var(--border)}table{border-collapse:collapse;width:100%;text-align:left}th{font-size:12px;font-weight:500;color:var(--muted);background:var(--panel2);padding:12px 24px;white-space:nowrap}td{padding:13px 24px;font-size:14px;border-top:1px solid var(--border);vertical-align:top}td.serial{font-family:Consolas,monospace;white-space:nowrap}td .pallet-tag{color:var(--accent);font-weight:600;white-space:nowrap}td .dim{display:block;color:var(--muted);font-size:12px;margin-top:4px}td.model{min-width:220px}tbody tr:hover{background:var(--panel2)}.table-empty{text-align:center;padding:42px 20px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:8px;font-size:14px}.table-empty svg{width:28px;height:28px;margin-bottom:5px}.table-empty b{font-weight:500;color:var(--ink)}.table-empty span{font-size:13px}.table-footer{border-top:1px solid var(--border);padding:10px 22px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}.table-footer>div{display:flex;align-items:center;gap:8px}.table-footer .text-btn{font-size:12px}footer{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);padding:22px 0 28px}dialog{border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--ink);width:min(600px,calc(100% - 24px));max-height:90vh;padding:0;box-shadow:0 20px 90px #0006}dialog::backdrop{background:#020811b8;backdrop-filter:blur(4px)}.dialog-head,.dialog-foot{padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px}.dialog-head{border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:20px}.dialog-body{padding:22px 24px;overflow-wrap:anywhere}.dialog-foot{border-top:1px solid var(--border);justify-content:flex-end}.dialog-body select{margin-bottom:20px;padding-right:40px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23899cb1' stroke-width='2'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");background-size:20px;background-repeat:no-repeat;background-position:right 12px center}.dialog-body .checkbox{display:flex;align-items:center;gap:9px;color:var(--muted);font-weight:400}.checkbox input{width:16px;height:16px;accent-color:var(--accent)}.import-preview{padding:14px;background:var(--field);border:1px solid var(--border);border-radius:8px;font-size:14px;color:var(--muted);white-space:pre-line}.error-text{font-size:14px;color:var(--red);margin-bottom:0}.help-copy p,.help-copy li{font-size:15px;color:var(--muted)}.help-copy b{color:var(--ink);font-weight:600}.help-copy ol{padding-left:22px}.help-copy li{margin-bottom:12px}.notice{font-size:14px;padding:13px 16px;border:1px solid var(--border);border-radius:8px;margin-bottom:18px;white-space:pre-line}.notice.warning{color:var(--warn);background:color-mix(in srgb,var(--warn) 5%,transparent)}.source-stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}.source-stat span{color:var(--muted)}.source-notes{font-size:14px;color:var(--muted);white-space:pre-line}.toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);padding:13px 22px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);color:var(--ink);box-shadow:0 10px 35px #0005;font-size:14px;max-width:calc(100% - 30px);z-index:10}
 /* Keep scrolling understated and give long results their own usable viewport. */
+.update-btn{position:relative}.update-btn.has-update:after{content:'';position:absolute;right:5px;top:5px;width:7px;height:7px;background:var(--accent);border-radius:50%}#updateDialog .source-stat{display:flex;justify-content:space-between;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+@media(max-width:790px){.update-btn{padding:8px;min-height:38px}.update-btn>span{display:none}.header-right{gap:7px}.brand strong{font-size:17px}.brand span{font-size:12px}.brand-icon{width:38px;height:38px}.brand{gap:8px}.topbar{padding:0 12px}}
+.workflow-nav{display:flex;gap:12px;margin:0 0 25px}.workflow-step{flex:1;display:flex;gap:12px;align-items:center;text-align:left;background:var(--panel);color:var(--muted);border:1px solid var(--border);border-radius:11px;padding:16px 18px;font-size:16px}.workflow-step>b{display:grid;place-items:center;min-width:32px;height:32px;background:var(--panel2);border:1px solid var(--border);border-radius:8px}.workflow-step span{font-weight:600}.workflow-step small{display:block;font-size:13px;font-weight:400;margin-top:3px}.workflow-step.active{border-color:var(--accent);color:var(--ink)}.workflow-step.active>b{color:var(--accent)}
+.step-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px}.step-heading h2{margin:0 0 6px}.step-heading p{margin:0;color:var(--muted);font-size:14px}.step-explanation{padding:24px}.step-explanation h3{margin:0 0 10px}.step-explanation p{color:var(--muted);max-width:760px;margin:0 0 20px;font-size:15px}.second-base{display:flex;gap:15px;justify-content:space-between;align-items:center;margin-bottom:14px;color:var(--muted);font-size:14px}.second-base>span{min-width:0;overflow-wrap:anywhere}.second-base button{flex-shrink:0}
+.incoming-card{margin-bottom:22px}.incoming-body{padding:0 24px 23px;display:flex;justify-content:space-between;align-items:center;gap:20px}.incoming-body>div{min-width:0}.incoming-body b{overflow-wrap:anywhere}.incoming-body p{margin:7px 0;color:var(--muted);font-size:14px}.incoming-body .incoming-legend{font-size:12px;max-width:700px}.incoming-online{display:flex;align-items:center;flex-wrap:wrap;gap:13px;padding:15px 24px;border-top:1px solid var(--border);font-size:13px;color:var(--muted)}
+.column-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.column-grid label{min-width:0}.column-grid select{margin-top:7px}.sap-cell{font-family:Consolas,monospace;white-space:nowrap}.network-tag{color:var(--blue);font-size:13px;white-space:nowrap}.network-tag.repair{color:var(--warn)}.note-cell{min-width:230px;max-width:350px;white-space:pre-wrap;overflow-wrap:anywhere}
+.input-details{border-top:1px solid var(--border);padding-top:18px;margin-top:22px}.input-details h3{font-size:16px}.input-details>p{color:var(--muted);font-size:14px;margin:7px 0}.input-details .result-details{border:0;margin-top:12px;padding-top:0}.input-details .input-note{display:block;margin-top:16px;font-size:14px;color:var(--ink)}.input-details .input-note>span{font-size:12px;color:var(--muted)}.input-details .input-note p{white-space:pre-wrap;margin:6px 0 0;overflow-wrap:anywhere}
+@media(max-width:790px){.workflow-nav{gap:7px}.workflow-step{padding:11px 9px;gap:7px;font-size:14px}.workflow-step small{font-size:12px}.workflow-step>b{min-width:25px;height:28px}.step-heading{display:block}.step-heading .source-actions{max-width:none;margin-top:15px}.incoming-body{display:block;padding:0 18px 20px}.incoming-body>.primary{width:100%;margin-top:12px}.incoming-online{padding:14px 18px;gap:10px}.column-grid{grid-template-columns:1fr}.second-base{font-size:12px}.step-explanation{padding:20px}}
 .workspace>*{min-width:0}.pallet-number.suggested{color:var(--warn);font-size:38px;letter-spacing:-1px;margin-block:12px}.pallet-tag.suggested{color:var(--warn)}
 .serial-diff{margin-top:16px;padding:13px 15px;border:1px solid color-mix(in srgb,var(--warn) 32%,var(--border));border-radius:8px;background:color-mix(in srgb,var(--warn) 5%,var(--field));font-family:'Segoe UI',Arial,sans-serif}
 .diff-line{display:flex;gap:14px;align-items:baseline;margin:3px 0}.diff-line>span{font-size:12px;color:var(--muted);width:52px;flex-shrink:0}.diff-line code{font:16px/1.65 Consolas,monospace;letter-spacing:.5px;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -67,35 +76,47 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 </defs></svg>
 <header class="topbar">
   <div class="brand"><div class="brand-icon"><svg><use href="#box"/></svg></div><div><strong>Поиск палет</strong><span>Складское хранение</span></div></div>
-  <div class="header-right"><span class="offline" id="connectionBadge"><span></span><b>Локальная база</b></span><button id="theme" class="icon-btn" aria-label="Переключить тему" title="Переключить тему"><svg><use href="#sun"/></svg></button><button id="helpBtn" class="icon-btn" aria-label="Инструкция" title="Инструкция">?</button></div>
+  <div class="header-right"><span class="offline" id="connectionBadge"><span></span><b>Локальная база</b></span><button id="appUpdateBtn" class="button update-btn" aria-label="Обновление приложения" title="Обновление приложения"><svg><use href="#download"/></svg><span>Обновление</span></button><button id="theme" class="icon-btn" aria-label="Переключить тему" title="Переключить тему"><svg><use href="#sun"/></svg></button><button id="helpBtn" class="icon-btn" aria-label="Инструкция" title="Инструкция">?</button></div>
 </header>
 <main>
-  <div class="page-heading"><div><div class="eyebrow">ТОВАРЫ НА СКЛАДЕ</div><h1>Серийный номер. <span>И палета найдена.</span></h1><p>Сканируйте товар или загрузите список — найдём место в Excel или Google Таблице.</p></div><div class="source-actions"><button id="googleBtn" class="primary">Google Таблица</button><button id="baseBtn" class="button"><svg><use href="#upload"/></svg>База Excel</button></div></div>
+  <div class="page-heading"><div><div class="eyebrow">СКЛАД И МАГАЗИНЫ · 2.0</div><h1>Сверка серийников <span>и магазинов</span></h1><p>Загрузите базу палет, затем список товаров с SAP и примечаниями.</p></div></div>
+  <nav class="workflow-nav" aria-label="Шаги сверки"><button id="step1Btn" class="workflow-step active" aria-current="step"><b>1</b><span>Загрузка базы палет<small>Excel или Google Таблица</small></span></button><button id="step2Btn" class="workflow-step"><b>2</b><span>Проверка и сведение<small>SN, SAP магазина и примечания</small></span></button></nav>
+  <div id="step1Panel"><section class="step-heading"><div><h2>База расположения товаров</h2><p>Таблица с серийными номерами и подписями «ПАЛЕТ … ⬆».</p></div><div class="source-actions"><button id="googleBtn" class="primary">Google Таблица</button><button id="baseBtn" class="button"><svg><use href="#upload"/></svg>Загрузить Excel</button></div></section>
   <section class="base-bar" aria-label="Текущая база"><div class="file-icon">X</div><div class="base-info"><b id="baseName"></b><span id="baseSheet"></span></div><div class="base-meta"><b id="baseCount"></b><span id="saveState">Исходная база</span></div><button id="sourceBtn" class="text-btn">О базе</button></section>
   <section id="onlineBar" class="online-bar" aria-label="Подключение Google Таблицы" hidden><div class="online-summary"><strong id="onlineStatus">Google Таблица</strong><span id="onlineTime"></span></div><div class="online-controls"><label class="auto-refresh"><input id="onlineAuto" type="checkbox">Обновлять каждую минуту</label><a id="openGoogle" class="text-btn" target="_blank" rel="noopener noreferrer">Открыть таблицу</a><button id="refreshGoogle" class="button">Обновить</button><button id="disconnectGoogle" class="text-btn">Отключить</button></div><p id="onlineError" class="online-error" role="status" hidden></p></section>
+  <div class="step-explanation card"><h3>Как читается база</h3><p>Пары столбцов «Наименование / SN» обрабатываются отдельно. Подпись «ПАЛЕТ N ⬆» относится к товарам выше неё. После загрузки переходите к списку магазинов.</p><button id="stepNext" class="primary" disabled>Перейти к проверке</button></div></div>
   <div id="storageWarning" class="notice warning" hidden></div>
+  <div id="step2Panel" hidden><div class="second-base"><span id="secondBaseName"></span><button id="changeBaseBtn" class="text-btn">Изменить базу</button></div>
+  <section class="incoming-card card"><div class="section-heading"><div><h2>Список для сверки</h2><p>Название · SN · SAP магазина · Комментарий</p></div><div class="source-actions"><button id="incomingGoogleBtn" class="button">Google Таблица</button><button id="serialFileBtn" class="button"><svg><use href="#upload"/></svg>Загрузить Excel</button></div></div><div class="incoming-body"><div><b id="incomingName">Список ещё не загружен</b><p id="incomingInfo">Загрузите файл или вставьте ссылку на Google Таблицу.</p><p class="incoming-legend">11… — Перекрёсток · 13… — Пятёрочка · X0URSM2M — Ремонт. Комментарий переносится в «Примечание» без изменений.</p></div><button id="checkIncomingBtn" class="primary" disabled>Сверить серийники и магазины</button></div><div id="incomingOnlineBar" class="incoming-online" hidden><span id="incomingOnlineState"></span><label class="auto-refresh"><input id="incomingAuto" type="checkbox">Обновлять каждую минуту</label><button id="incomingRefresh" class="button">Обновить список</button><button id="incomingDisconnect" class="text-btn">Отключить обновление</button><p id="incomingOnlineError" class="online-error" hidden></p></div></section>
   <section class="workspace">
     <div class="input-panel card">
       <div class="tabs" role="tablist" aria-label="Способ поиска"><button class="tab active" role="tab" id="singleTab" aria-selected="true" aria-controls="singlePanel"><svg><use href="#scan"/></svg>Сканировать</button><button class="tab" role="tab" id="batchTab" aria-selected="false" aria-controls="batchPanel"><svg><use href="#upload"/></svg>Список серийников</button></div>
       <div id="singlePanel" role="tabpanel" aria-labelledby="singleTab" class="panel-inner"><div class="eyebrow accent">БЫСТРЫЙ ПОИСК</div><h2>Где находится товар?</h2><p>Наведите сканер на штрихкод или введите номер вручную.</p><form id="scanForm"><label for="scanInput">Серийный номер</label><div class="scan-field"><svg><use href="#scan"/></svg><input id="scanInput" placeholder="Например, SN-DEMO-001" autocomplete="off" spellcheck="false" autofocus></div><button class="primary wide" type="submit"><svg><use href="#search"/></svg>Найти палету <kbd>Enter</kbd></button></form><div class="input-note"><svg><use href="#check"/></svg>После поиска поле готово к следующему скану</div></div>
-      <div id="batchPanel" role="tabpanel" aria-labelledby="batchTab" class="panel-inner" hidden><div class="eyebrow accent">МАССОВЫЙ ПОИСК</div><h2>Найдём весь список</h2><p>Вставьте по одному номеру в строке или загрузите файл.</p><label for="batchInput">Серийные номера</label><textarea id="batchInput" rows="6" placeholder="SN-DEMO-001&#10;SN-DEMO-002&#10;SN-DEMO-003" spellcheck="false"></textarea><div class="batch-toolbar"><button id="serialFileBtn" class="button"><svg><use href="#upload"/></svg>XLSX / CSV / TXT</button><span id="batchCount">0 номеров</span></div><button id="batchSearch" class="primary wide"><svg><use href="#search"/></svg>Найти по списку</button><p class="small">В Excel можно выбрать лист и столбец с серийными номерами.</p></div>
+      <div id="batchPanel" role="tabpanel" aria-labelledby="batchTab" class="panel-inner" hidden><div class="eyebrow accent">РУЧНОЙ СПИСОК</div><h2>Проверить отдельные номера</h2><p>Вставьте по одному номеру в строке. Для SAP и примечаний загрузите список выше.</p><label for="batchInput">Серийные номера</label><textarea id="batchInput" rows="6" placeholder="SN-DEMO-001&#10;SN-DEMO-002&#10;SN-DEMO-003" spellcheck="false"></textarea><div class="batch-toolbar"><button id="manualFileBtn" class="button"><svg><use href="#upload"/></svg>XLSX / CSV / TXT</button><span id="batchCount">0 номеров</span></div><button id="batchSearch" class="primary wide"><svg><use href="#search"/></svg>Найти по списку</button></div>
     </div>
     <section id="resultCard" class="result-panel card" aria-live="polite"><div class="result-empty"><div class="target-icon"><svg><use href="#box"/></svg></div><div class="eyebrow">МЕСТО ТОВАРА</div><h2>Здесь появится палета</h2><p>В результате будут номер палеты, товар,<br>сотрудник и ячейка исходной таблицы.</p><div class="keycap"><svg><use href="#scan"/></svg>Сканируйте и нажмите Enter</div></div></section>
   </section>
   <section class="history card">
     <div class="section-heading"><div><h2>Результаты поиска <span id="historyCount" class="count">0</span></h2><p>Каждый серийник с его местом хранения</p></div><div class="actions"><button id="clearBtn" class="text-btn" disabled>Очистить</button><button id="exportBtn" class="button" disabled><svg><use href="#download"/></svg>Скачать Excel</button></div></div>
     <div class="results-toolbar"><div class="filters" role="group" aria-label="Фильтр результатов"><button class="filter active" data-filter="all">Все <b id="allCount">0</b></button><button class="filter" data-filter="found">Найдены <b id="foundCount">0</b></button><button class="filter" data-filter="similar">Похожие <b id="nearCount">0</b></button><button class="filter" data-filter="review">Проверить <b id="reviewCount">0</b></button><button class="filter" data-filter="missing">Не найдены <b id="missingCount">0</b></button></div><div class="results-tools"><select id="sortSelect" class="sort-select" aria-label="Порядок результатов"><option value="recent">Сначала последние</option><option value="asc">Палеты: по возрастанию</option><option value="desc">Палеты: по убыванию</option></select><input id="resultSearch" class="table-search" aria-label="Поиск в результатах" placeholder="Поиск в результатах"></div></div>
-    <div class="table-wrap"><table><thead><tr><th>Серийный номер</th><th id="palletHeading" aria-sort="none"><button id="palletSortBtn" class="sort-heading" type="button">Палета <svg viewBox="0 0 16 16" aria-hidden="true"><path class="sort-up" d="m4 6 4-4 4 4"/><path class="sort-down" d="m4 10 4 4 4-4"/></svg></button></th><th>Товар / модель</th><th>Сотрудник</th><th>Ячейка Excel</th><th>Результат</th></tr></thead><tbody id="resultsBody"></tbody></table><div id="historyEmpty" class="table-empty"><svg><use href="#scan"/></svg><b>Готово к поиску</b><span>Отсканируйте первый товар или загрузите список серийников</span></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Серийный номер</th><th id="palletHeading" aria-sort="none"><button id="palletSortBtn" class="sort-heading" type="button">Палета <svg viewBox="0 0 16 16" aria-hidden="true"><path class="sort-up" d="m4 6 4-4 4 4"/><path class="sort-down" d="m4 10 4 4 4-4"/></svg></button></th><th>Товар / модель</th><th>SAP / статус</th><th>Сеть / направление</th><th>Примечание / магазин</th><th>Сотрудник</th><th>Ячейка Excel</th><th>Результат</th></tr></thead><tbody id="resultsBody"></tbody></table><div id="historyEmpty" class="table-empty"><svg><use href="#scan"/></svg><b>Готово к поиску</b><span>Отсканируйте первый товар или загрузите список серийников</span></div></div>
     <div class="table-footer"><span id="tableSummary">Результаты сохраняются в этом браузере</span><div><button id="prevPage" class="text-btn" disabled>Назад</button><span id="pageLabel"></span><button id="nextPage" class="text-btn" disabled>Далее</button></div></div>
   </section>
-  <footer><span>Поиск по листу «Скан товаров для опалечивания»</span><span id="privacyNote">Ваши файлы остаются на этом компьютере</span></footer>
+  </div><footer><span>Поиск по листу «Скан товаров для опалечивания»</span><span id="privacyNote">Ваши файлы остаются на этом компьютере</span></footer>
 </main>
 <input type="file" id="baseFile" accept=".xlsx" hidden><input type="file" id="serialFile" accept=".xlsx,.csv,.txt,.tsv" hidden>
-<dialog id="importDialog"><div class="dialog-head"><h2 id="importTitle">Загрузка файла</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><label for="sheetSelect">Лист Excel</label><select id="sheetSelect"></select><div id="columnWrap" hidden><label for="columnSelect">Столбец с серийными номерами</label><select id="columnSelect"></select><label class="checkbox"><input id="skipHeader" type="checkbox" checked>Первая заполненная строка — заголовок</label></div><div id="importPreview" class="import-preview"></div><p id="importError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button class="button" data-close>Отмена</button><button id="confirmImport" class="primary">Загрузить</button></div></dialog>
-<dialog id="helpDialog"><div class="dialog-head"><h2>Как пользоваться</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body help-copy"><p><b>Подключите свою базу.</b> Нажмите «База Excel» или «Google Таблица», выберите нужный лист и загрузите данные. В публичной версии нет встроенных складских записей.</p><ol><li><b>Один товар.</b> Поставьте курсор в поле серийника, отсканируйте код и нажмите Enter.</li><li><b>Много товаров.</b> Откройте «Список серийников», вставьте номера или загрузите XLSX, CSV, TXT. Затем нажмите «Найти по списку».</li><li><b>Свежая база.</b> Нажмите «Обновить базу Excel», выберите книгу и нужный лист. Предыдущие результаты будут очищены после подтверждения.</li></ol><p>Подпись «ПАЛЕТ … ⬆» закрывает блок товаров <b>выше неё в той же паре столбцов</b>. Номер палеты определяется независимо для каждого сотрудника.</p><p>Поиск игнорирует регистр, пробелы и префиксы «SN», «S/N» перед номером. Знаки внутри номера сохраняются; вариант без разделителей используется только при отсутствии точного совпадения и помечается для проверки.</p><p>Совпадения в нескольких строках показываются все. Товары после последней подписи получают статус «Палета не указана». Значения NA, N/A, «нет» не считаются серийниками.</p><p>База и последние результаты сохраняются в этом браузере. Для переноса на другой компьютер возьмите HTML и актуальный Excel. Экспорт сохраняет текущие результаты целиком, независимо от фильтра.</p></div></dialog>
+<dialog id="importDialog"><div class="dialog-head"><h2 id="importTitle">Загрузка файла</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><label for="sheetSelect">Лист</label><select id="sheetSelect"></select><div id="columnWrap" hidden><div class="column-grid"><label>SN / серийный номер<select id="columnSelect"></select></label><label>Название товара<select id="nameColumnSelect"></select></label><label>SAP / где числится / статус<select id="sapColumnSelect"></select></label><label>Комментарий → Примечание<select id="noteColumnSelect"></select></label></div><label class="checkbox"><input id="skipHeader" type="checkbox" checked>В таблице есть строка заголовков</label></div><div id="importPreview" class="import-preview"></div><p id="importError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button class="button" data-close>Отмена</button><button id="confirmImport" class="primary">Загрузить</button></div></dialog>
+<dialog id="incomingGoogleDialog"><div class="dialog-head"><h2>Список магазинов из Google</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><form id="incomingGoogleForm"><label for="incomingGoogleLink">Ссылка на таблицу для сверки</label><input id="incomingGoogleLink" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" required><p class="google-hint">Нужен доступ «Все, у кого есть ссылка → Читатель». Дальше выберите лист и столбцы SN, SAP, названия и комментария.</p><label class="checkbox"><input id="incomingGoogleAuto" type="checkbox" checked>Обновлять список раз в минуту</label><p id="incomingGoogleError" class="error-text" role="alert"></p><button id="loadIncomingGoogle" class="primary" type="submit">Загрузить листы</button></form></div></dialog>
+<dialog id="helpDialog"><div class="dialog-head"><h2>Как пользоваться</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body help-copy"><p><b>Два шага сверки.</b> На первом загрузите базу палет, на втором — отдельный список товаров. На каждом шаге доступны Excel и Google Таблицы.</p>
+<ol><li><b>База палет.</b> Выберите лист с парами «Название / SN» и подписями «ПАЛЕТ … ⬆».</li><li><b>Список магазинов.</b> Выберите столбцы названия, SN, SAP и комментария. Нажмите «Сверить серийники и магазины».</li></ol>
+<p><b>Магазины и ремонт.</b> 11… и X0CTSM5U — Перекрёсток; 13… и X0CTSM4M — Пятёрочка; X0URSM2M — Ремонт. Комментарий переносится целиком в «Примечание», включая магазин и точное место.</p>
+<p>Одинаковые SN с разными SAP остаются отдельными строками. Похожие номера выделяются жёлтым; отличаются заменой, лишним или пропущенным символом. Показываются все возможные палеты. Нажатие «Палета» меняет порядок сортировки.</p>
+<p>Оба Google-источника обновляются отдельно и используют сохранённые копии при потере связи. Неизменившиеся данные повторно не пересчитываются.</p>
+<p><b>Обновление приложения.</b> Кнопка вверху проверяет GitHub, скачивает новый EXE и перезапускает приложение с сохранёнными базами и историей. На других устройствах механизм доступен после однократной установки версии 2.0 или новее.</p></div></dialog>
 <dialog id="sourceDialog"><div class="dialog-head"><h2>Проверка базы</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body" id="sourceDetails"></div><div class="dialog-foot"><button id="restoreBtn" class="button">Вернуть исходную базу</button><button class="primary" data-close>Понятно</button></div></dialog>
 <dialog id="googleDialog"><div class="dialog-head"><h2>Подключить Google Таблицу</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><form id="googleLinkForm"><label for="googleLink">Ссылка на таблицу</label><input id="googleLink" type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"><p class="google-hint">В Google Таблице откройте «Настройки доступа» и проверьте доступ «Все, у кого есть ссылка → Читатель». Приложение только читает данные.</p><button class="button" id="loadGoogle" type="submit">Загрузить листы</button></form><div id="googleSheetWrap" hidden><label for="googleSheet">Лист с палетами</label><select id="googleSheet"></select><div id="googlePreview" class="import-preview"></div><label class="checkbox google-auto"><input id="googleAuto" type="checkbox" checked>Проверять изменения каждую минуту, пока приложение открыто</label><p class="google-hint">При подключении новой таблицы журнал поиска очистится. При обновлении этой базы результаты пересчитываются автоматически.</p></div><p id="googleError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button class="button" data-close>Отмена</button><button id="connectGoogle" class="primary" disabled>Подключить</button></div></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
+<dialog id="updateDialog"><div class="dialog-head"><h2>Обновление приложения</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><div class="source-stat">Установленная версия: <b id="updateCurrent">2.0.0</b></div><div class="source-stat">Последний релиз: <b id="updateLatest">—</b></div><p id="updateDescription" class="google-hint"></p><label class="checkbox"><input id="autoUpdateCheck" type="checkbox" checked>Автоматически проверять новые версии</label><p class="google-hint">Проверка выполняется при запуске и затем раз в час, пока приложение открыто. Установка запускается кнопкой ниже.</p><p id="updateError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button id="checkUpdate" class="button">Проверить</button><button id="installUpdate" class="primary" hidden>Обновить и перезапустить</button></div></dialog>
 <script>const SEED = {"name": "База не подключена", "sheet": "Скан товаров для опалечивания", "rows": {}, "empty": true};</script>
 <script>/* Minimal OOXML reader. Everything stays on this computer; no external libraries. */
 const Excel = (() => {
@@ -245,6 +266,80 @@ const SerialMatch = (() => {
   return {oneEdit,buildIndex,find,sortRows};
 })();
 </script>
+<script>/* Incoming store data stays attached to its own row, including duplicate serials. */
+const Reconcile = (() => {
+  const header = value => String(value??'').trim().toLowerCase().replace(/[\s\/_\\.\-:*№]+/g,'');
+  function role(value) {
+    const h=header(value);
+    if(/^(sn|сн|serial|serialnumber|серийник|сери[а-я]*(номер|номера)?(sn)?)$/u.test(h))return 'serial';
+    if(/^(sap|сап|sapмагазина|сапмагазина|sapкод|кодsap|кодмагазина|магазинsap|гдечислитсястатус|гдечислится|статус)$/.test(h))return 'sap';
+    if(/^(комментарий|комментарии|примечание|примечания|comment|comments|note|notes)/.test(h))return 'note';
+    if(/^(название|наименование|товар|модель|name|product)/.test(h))return 'name';
+    return '';
+  }
+  function classifySap(value) {
+    const code=String(value??'').trim().toUpperCase();
+    if(code==='X0URSM2M')return 'Ремонт';
+    if(code==='X0CTSM5U'||code.startsWith('11'))return 'Перекрёсток';
+    if(code==='X0CTSM4M'||code.startsWith('13'))return 'Пятёрочка';
+    return '';
+  }
+  function guess(rows) {
+    const rowNumbers=Object.keys(rows).map(Number).sort((a,b)=>a-b);
+    const detected=rowNumbers.slice(0,30).find(r=>Object.values(rows[r]).some(v=>role(v)==='serial'));
+    const headerRow=detected??rowNumbers[0]??1,values=rows[headerRow]||{};
+    const columns={serial:null,name:null,sap:null,note:null};
+    for(const [col,value] of Object.entries(values)){const r=role(value);if(r&&columns[r]===null)columns[r]=Number(col);}
+    const all=[...new Set(Object.values(rows).flatMap(r=>Object.keys(r).map(Number)))].sort((a,b)=>a-b);
+    if(columns.serial===null)columns.serial=all.length>=3?all[1]:all[0]??0;
+    if(!detected&&all.length>=3){columns.name=all[0];columns.sap=all[2];columns.note=all[3]??null;}
+    return {headerRow,skipHeader:detected!==undefined,columns};
+  }
+  function config(rows,columns,skipHeader,headerRow=guess(rows).headerRow) {
+    const labels={};
+    for(const field of ['serial','name','sap','note']) {
+      const col=columns[field];labels[field]=col===null||col===undefined?'':String(rows[headerRow]?.[col]??'');
+    }
+    return {headerRow,skipHeader:!!skipHeader,columns:{...columns},labels};
+  }
+  function resolve(rows,saved) {
+    if(!saved.skipHeader)return {...saved,columns:{...saved.columns}};
+    const serialLabel=header(saved.labels?.serial),numbers=Object.keys(rows).map(Number).sort((a,b)=>a-b);
+    const headerRow=numbers.slice(0,30).find(r=>Object.values(rows[r]).some(v=>header(v)===serialLabel));
+    if(headerRow===undefined)throw Error('Заголовок столбца SN изменился. Подключите список заново и проверьте столбцы.');
+    const values=rows[headerRow],columns={};
+    for(const field of ['serial','name','sap','note']) {
+      const old=saved.columns[field];
+      if(old===null||old===undefined){columns[field]=null;continue;}
+      const label=header(saved.labels[field]);
+      if(header(values[old])===label){columns[field]=old;continue;}
+      const found=Object.entries(values).filter(([,v])=>header(v)===label);
+      if(found.length!==1)throw Error(`Столбец «${saved.labels[field]}» изменился. Подключите список заново.`);
+      columns[field]=Number(found[0][0]);
+    }
+    return config(rows,columns,true,headerRow);
+  }
+  function clean(entry) {
+    if(!entry)return null;
+    return {query:String(entry.query??'').trim(),name:String(entry.name??''),sap:String(entry.sap??'').trim(),note:String(entry.note??''),row:Number(entry.row)||null,cell:String(entry.cell??''),file:String(entry.file??''),sheet:String(entry.sheet??'')};
+  }
+  function parse(rows,settings,source={}) {
+    const entries=[],columns=settings.columns;
+    if(columns.serial===null||columns.serial===undefined)throw Error('Выберите столбец с SN.');
+    for(const r of Object.keys(rows).map(Number).sort((a,b)=>a-b)) {
+      if(settings.skipHeader&&r<=settings.headerRow)continue;
+      const values=rows[r],query=String(values[columns.serial]??'').trim();
+      if(!query)continue;
+      const value=field=>columns[field]===null||columns[field]===undefined?'':String(values[columns[field]]??'');
+      entries.push(clean({query,name:value('name'),sap:value('sap'),note:value('note'),row:r,cell:(source.columnName?.(columns.serial)||String(columns.serial+1))+r,file:source.name||'',sheet:source.sheet||''}));
+    }
+    if(!entries.length)throw Error('В выбранном столбце нет серийных номеров.');
+    if(entries.length>10000)throw Error('В списке больше 10 000 номеров. Разделите его или выберите другой лист.');
+    return entries;
+  }
+  return {role,header,classifySap,guess,config,resolve,clean,parse};
+})();
+</script>
 <script>const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const format = n => new Intl.NumberFormat('ru-RU').format(n);
@@ -310,18 +405,20 @@ function parseBase(payload) {
 function initialBase(payload) {
   return payload.empty===true ? {payload,records:[],groups:[],exact:new Map(),loose:new Map(),fuzzyIndex:SerialMatch.buildIndex(new Map()),placeholders:0,duplicateKeys:0,assigned:0} : parseBase(payload);
 }
-let base = initialBase(SEED), results = [], activeFilter='all', resultSort='recent', page=0, toastTimer;
+let base = initialBase(SEED), incoming=null, results = [], activeFilter='all', resultSort='recent', page=0, toastTimer;
 const PAGE_SIZE=60, STORAGE_KEY='pallet-finder-v1';
 function toast(message) { $('toast').textContent=message; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(() => $('toast').hidden=true, 4500); }
 function persist() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({payload:base.payload,results:results.map(r=>({query:r.query})),sort:resultSort}));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({payload:base.payload,incoming,results:results.map(r=>({query:r.query,input:r.input,origin:r.origin})),sort:resultSort,manualText:$('batchInput').value}));
     $('saveState').textContent='Сохранено в браузере';
     $('storageWarning').hidden=true;
+    return true;
   } catch {
     $('saveState').textContent='Только текущий сеанс';
     $('storageWarning').textContent='Браузер не смог сохранить базу и результаты. Они доступны до закрытия страницы. Скачайте результаты перед выходом.';
     $('storageWarning').hidden=false;
+    return false;
   }
 }
 function restore() {
@@ -330,23 +427,26 @@ function restore() {
     if (text) {
       const saved=JSON.parse(text);
       base=initialBase(saved.payload);
+      if(saved.incoming?.entries?.length<=10000)incoming={...saved.incoming,entries:saved.incoming.entries.map(Reconcile.clean)};
       // Recompute results against the restored workbook, never trust stale serialized matches.
-      results=(saved.results || []).slice(-10000).map(r => lookup(r.query));
+      results=(saved.results || []).slice(-10000).map(r => lookup(r.query,r.input,r.origin));
       if(['recent','asc','desc'].includes(saved.sort))resultSort=saved.sort;
+      if(typeof saved.manualText==='string')$('batchInput').value=saved.manualText;
       $('saveState').textContent='Сохранено в браузере';
     }
     if(localStorage.getItem('pallet-theme')==='light') document.documentElement.dataset.theme='light';
   } catch { $('storageWarning').textContent='Сохранённые данные недоступны. Подключите базу Excel или Google Таблицу.'; $('storageWarning').hidden=false; }
 }
-function lookup(query) {
+function lookup(query,input=null,origin='manual') {
+  const context={input:Reconcile.clean(input),origin:origin==='incoming'?'incoming':'manual'};
   const key=normalize(query);
-  if (!key || INVALID.test(query) || INVALID.test(key)) return {query, matches:[], kind:'missing', reason:'Вместо серийного номера указано пустое значение или заглушка'};
+  if (!key || INVALID.test(query) || INVALID.test(key)) return {query,...context,matches:[],kind:'missing',reason:'Вместо серийного номера указано пустое значение или заглушка'};
   let matches=base.exact.get(key) || [], relaxed=false, fuzzy=false;
   if (!matches.length) { matches=base.loose.get(looseKey(key)) || []; relaxed=matches.length>0; }
   if (!matches.length) { matches=SerialMatch.find(base.fuzzyIndex,looseKey(key));fuzzy=matches.length>0; }
   const kind=!matches.length ? 'missing' : fuzzy || relaxed || matches.length>1 || matches.some(r => r.pallet===null) ? 'review' : 'found';
   const reason=!matches.length ? 'Нет в выбранном листе базы' : fuzzy ? matches.length>1?`Похожих вариантов: ${matches.length}`:'Отличие в 1 символ — проверить' : matches.length>1 ? `Совпадений в базе: ${matches.length}` : matches[0].pallet===null ? 'Палета не указана' : relaxed ? 'Совпадение без разделителей' : 'Найден';
-  return {query, matches, relaxed, fuzzy, kind, reason};
+  return {query,...context,matches,relaxed,fuzzy,kind,reason};
 }
 function characterLabel(char) {
   const script=/[А-ЯЁ]/u.test(char)?' (кириллица)':/[A-Z]/u.test(char)?' (латиница)':'';
@@ -373,6 +473,44 @@ function baseUI() {
   $('baseCount').textContent=base.records.length?`${format(base.records.length)} товаров · ${new Set(base.groups.filter(g=>g.pallet).map(g=>g.pallet)).size} палет`:'База не выбрана';
   document.querySelector('footer span').textContent=base.records.length?`Поиск по листу «${base.payload.sheet}»`:'Подключите Excel или Google Таблицу';
   window.PalletOnline?.baseChanged();
+  $('stepNext').disabled=!base.records.length;
+  $('secondBaseName').textContent=base.records.length?`База: ${base.payload.name} · ${format(base.records.length)} товаров`:'База палет не подключена';
+  renderIncomingUI();
+}
+function showWorkflowStep(step) {
+  $('step1Panel').hidden=step!==1;$('step2Panel').hidden=step!==2;
+  for(const n of [1,2]){const button=$('step'+n+'Btn');button.classList.toggle('active',n===step);if(n===step)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');}
+}
+function renderIncomingUI() {
+  $('incomingName').textContent=incoming?incoming.name:'Список ещё не загружен';
+  $('incomingInfo').textContent=incoming?`${format(incoming.entries.length)} строк · Лист: ${incoming.sheet} · SAP: ${format(incoming.entries.filter(r=>r.sap).length)} · Примечания: ${format(incoming.entries.filter(r=>r.note).length)}`:'Загрузите файл или вставьте ссылку на Google Таблицу.';
+  $('checkIncomingBtn').disabled=!incoming?.entries.length||!base.records.length;
+  window.IncomingOnline?.changed();
+}
+function setIncomingSource(next,{refresh=false}={}) {
+  const checked=refresh&&!!incoming?.checked;
+  incoming={...next,entries:next.entries.map(Reconcile.clean),checked};
+  if(!refresh)results=[];
+  renderIncomingUI();if(!refresh)showWorkflowStep(2);
+  if(checked&&base.records.length)runIncoming({silent:true});else{renderTable();persist();}
+}
+function runIncoming({silent=false}={}) {
+  if(!base.records.length){toast('На первом шаге подключите базу палет.');return false;}
+  if(!incoming?.entries.length){toast('Загрузите список для сверки на втором шаге.');return false;}
+  const manual=results.filter(r=>r.origin!=='incoming');
+  if(manual.length+incoming.entries.length>10000){toast('Скачайте результаты и очистите журнал: всего допускается 10 000 запросов.');return false;}
+  const added=incoming.entries.map(row=>lookup(row.query,row,'incoming'));
+  results=[...manual,...added];incoming.checked=true;page=0;activeFilter='all';
+  document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
+  renderTable();persist();
+  const found=added.filter(r=>r.kind==='found').length,near=added.filter(r=>r.fuzzy).length,missing=added.filter(r=>r.kind==='missing').length;
+  $('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">СВЕРКА СЕРИЙНИКОВ И МАГАЗИНОВ</div><div class="pallet-number" style="font-size:44px;margin-top:18px">${format(added.length)} строк</div><h3>${esc(incoming.name)}</h3><div class="result-details"><div><span>Точно найдены</span><b>${format(found)}</b></div><div><span>Похожие номера</span><b>${format(near)}</b></div><div><span>Не найдены</span><b>${format(missing)}</b></div></div><p class="result-message">SAP, сеть или направление и комментарий сохранены отдельно для каждой строки. Магазин из комментария показан в «Примечании».</p></div>`;
+  if(!silent)toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);return true;
+}
+function inputDetails(input) {
+  if(!input)return '';
+  const network=Reconcile.classifySap(input.sap);
+  return `<section class="input-details"><h3>Данные из списка магазинов</h3>${input.name?`<p>${esc(input.name)}</p>`:''}<div class="result-details"><div><span>SAP / статус</span><b>${esc(input.sap||'Не передан')}</b></div><div><span>Сеть / направление</span><b>${esc(network||'Не определено')}</b></div><div><span>Ячейка списка</span><b>${esc(input.cell||'—')}</b></div></div><div class="input-note"><span>Примечание / магазин из комментария</span><p>${esc(input.note||'Комментарий не указан')}</p></div></section>`;
 }
 function renderResult(result) {
   const top=`<div class="result-top"><div class="eyebrow">РЕЗУЛЬТАТ ПОИСКА</div><span class="status ${result.kind}">${esc(result.reason)}</span></div><div class="result-serial">${esc(result.query)}</div>`;
@@ -388,14 +526,15 @@ function renderResult(result) {
     html+=`<h2 style="margin-top:16px">${result.fuzzy?'Похожие номера — проверьте варианты':'Нужно проверить совпадения'}</h2><p class="result-message">${result.fuzzy?'Найдены номера с отличием в один символ. Ни один вариант не выбран автоматически.':'Этот номер встречается в нескольких строках. Все места показаны ниже.'}</p><div class="match-list ${result.fuzzy?'near-list':''}">${result.matches.map(r=>`<div class="match-item"><strong>${r.pallet===null?'Без палеты':`${result.fuzzy?'Возможная палета':'Палета'} ${r.pallet}`}</strong><div>${esc(r.model)}<small>${esc(r.owner)} · ${esc(r.pair)} · ${esc(r.cell)}</small>${serialDifference(r,true)}</div></div>`).join('')}</div>`;
     if (result.relaxed) html+='<p class="result-message">Совпадения найдены после удаления разделителей. Сверьте исходные номера в результатах.</p>';
   }
-  $('resultCard').innerHTML=`<div class="result-content">${html}</div>`;
+  $('resultCard').innerHTML=`<div class="result-content">${html}${inputDetails(result.input)}</div>`;
 }
 function orderedRows(list,order=resultSort) {
   const rows=[...list].reverse().flatMap(result=>(result.matches.length?result.matches:[null]).map(record=>({result,record})));
   return SerialMatch.sortRows(rows,order);
 }
 function resultRow({result,record:r}) {
-  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${result.matches.length>1?`<span class="dim">${result.matches.length} вариантов</span>`:''}</td><td>${Number.isFinite(r?.pallet)?`<span class="pallet-tag ${result.fuzzy?'suggested':''}">${result.fuzzy?'Возможно: ':''}Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${r?esc(r.model):'—'}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
+  const input=result.input,network=Reconcile.classifySap(input?.sap);
+  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${result.matches.length>1?`<span class="dim">${result.matches.length} вариантов</span>`:''}${input?.cell?`<span class="dim">Список: ${esc(input.cell)}</span>`:''}</td><td>${Number.isFinite(r?.pallet)?`<span class="pallet-tag ${result.fuzzy?'suggested':''}">${result.fuzzy?'Возможно: ':''}Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell">${esc(input?.sap||'—')}</td><td><span class="network-tag ${network==='Ремонт'?'repair':''}">${esc(network||'—')}</span></td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
 }
 function renderTable() {
   for (const [kind,id] of [['found','foundCount'],['review','reviewCount'],['missing','missingCount']]) $(id).textContent=format(results.filter(r=>r.kind===kind).length);
@@ -403,7 +542,7 @@ function renderTable() {
   $('nearCount').textContent=format(results.filter(r=>r.fuzzy).length);
   $('clearBtn').disabled=$('exportBtn').disabled=!results.length;
   const q=$('resultSearch').value.toLocaleLowerCase();
-  const filtered=results.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
+  const filtered=results.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,r.input?.name,r.input?.sap,Reconcile.classifySap(r.input?.sap),r.input?.note,...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
   const rows=orderedRows(filtered);
   const pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE)); page=Math.max(0,Math.min(page,pages-1));
   $('resultsBody').innerHTML=rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map(resultRow).join('');
@@ -458,17 +597,26 @@ function batchQueries() {return Object.values(textRows($('batchInput').value)).f
 let importing=null, previewRevision=0;
 function updateColumns(rows) {
   const cols=[...new Set(Object.values(rows).flatMap(row=>Object.keys(row).map(Number)))].sort((a,b)=>a-b);
-  const header=Object.values(rows).find(row=>Object.keys(row).length) || {};
-  $('columnSelect').innerHTML=cols.map(c=>`<option value="${c}">${columnName(c)} · ${esc(String(header[c]||'Без заголовка').slice(0,70))}</option>`).join('');
-  const match=cols.find(c=>isSerialHeader(header[c]));
-  if(match!==undefined)$('columnSelect').value=match;
-  $('skipHeader').checked=match!==undefined || Object.values(header).some(v=>/номер|serial|s\/n|инвентар|название|наименование/i.test(String(v)));
+  const guessed=Reconcile.guess(rows),header=rows[guessed.headerRow]||{};
+  importing.headerRow=guessed.headerRow;
+  const options=cols.map(c=>`<option value="${c}">${columnName(c)} · ${esc(String(header[c]||'Без заголовка').slice(0,70))}</option>`).join('');
+  for(const [field,id] of [['serial','columnSelect'],['name','nameColumnSelect'],['sap','sapColumnSelect'],['note','noteColumnSelect']]) {
+    $(id).innerHTML=(field==='serial'?'':'<option value="">Не указан</option>')+options;
+    $(id).value=guessed.columns[field]??'';
+  }
+  $('skipHeader').checked=guessed.skipHeader;
+}
+function currentImportConfig() {
+  const columns={};
+  for(const [field,id] of [['serial','columnSelect'],['name','nameColumnSelect'],['sap','sapColumnSelect'],['note','noteColumnSelect']])columns[field]=$(id).value===''?null:Number($(id).value);
+  return Reconcile.config(importing.rows,columns,$('skipHeader').checked,importing.headerRow);
+}
+function selectedIncomingEntries() {
+  if(!importing?.rows)return [];
+  return Reconcile.parse(importing.rows,currentImportConfig(),{name:importing.name,sheet:importing.book?importing.book.sheets[Number($('sheetSelect').value)].name:'Текстовый файл',columnName});
 }
 function selectedSerials() {
-  if(!importing?.rows)return [];
-  const col=Number($('columnSelect').value);
-  const values=Object.entries(importing.rows).sort((a,b)=>Number(a[0])-Number(b[0])).filter(([,r])=>String(r[col]??'').trim()).map(([,r])=>String(r[col]).trim());
-  return $('skipHeader').checked?values.slice(1):values;
+  return selectedIncomingEntries().map(r=>r.query);
 }
 async function updatePreview(sheetChanged=true) {
   if(!importing)return;
@@ -487,9 +635,8 @@ async function updatePreview(sheetChanged=true) {
       $('importPreview').textContent=`Товаров: ${format(parsed.records.length)}\nПалет: ${new Set(parsed.groups.filter(g=>g.pallet).map(g=>g.pallet)).size}\nБез указанной палеты: ${format(parsed.records.length-parsed.assigned)}\nПовторяющихся серийников: ${format(parsed.duplicateKeys)}\n\nПодписи «ПАЛЕТ … ⬆» относятся к блоку выше в каждой паре столбцов.\nПосле загрузки текущие результаты поиска будут очищены.`;
     } else {
       if(sheetChanged)updateColumns(importing.rows);
-      const serials=selectedSerials();
-      if(!serials.length) throw Error('В выбранном столбце нет номеров. Проверьте столбец и галочку заголовка.');
-      $('importPreview').textContent=`Номеров: ${format(serials.length)}\n\nПервые номера:\n${serials.slice(0,6).join('\n')}`;
+      const entries=selectedIncomingEntries();
+      $('importPreview').textContent=`Строк: ${format(entries.length)}\nSAP / статус: ${format(entries.filter(r=>r.sap).length)}\nПримечания: ${format(entries.filter(r=>r.note).length)}\n\nПервые строки:\n${entries.slice(0,4).map(r=>`${r.query} · ${r.sap||'без SAP'} · ${Reconcile.classifySap(r.sap)||'сеть не определена'}${r.note?'\nПримечание: '+r.note:''}`).join('\n')}\n\nНовый список заменит предыдущие результаты сверки.`;
     }
     $('confirmImport').disabled=false;
   } catch(e) {if(rev===previewRevision){$('importError').textContent=e.message;$('importPreview').textContent='Выберите подходящий лист или столбец.';}}
@@ -504,21 +651,27 @@ async function importFile(file,mode) {
     const book=isExcel?await Excel.open(file):null;
     let rows=null;
     if(!book) {let text=new TextDecoder('utf-8').decode(await file.arrayBuffer());if(text.includes('\uFFFD'))text=new TextDecoder('windows-1251').decode(await file.arrayBuffer());rows=textRows(text);}
-    importing={mode,name:file.name,book,rows};
-    $('importTitle').textContent=mode==='base'?'Обновить базу палет':'Загрузить серийные номера';
-    $('columnWrap').hidden=mode==='base';
-    $('sheetSelect').innerHTML=book?book.sheets.map((s,i)=>`<option value="${i}">${esc(s.name)}</option>`).join(''):'<option value="0">Текстовый файл</option>';
-    $('sheetSelect').disabled=!book;
-    if(book && mode==='base') {const idx=book.sheets.findIndex(s=>s.name===SEED.sheet);if(idx>=0)$('sheetSelect').value=idx;}
-    $('importDialog').showModal();
-    await updatePreview(true);
+    await beginImport({mode,name:file.name,book,rows});
   }catch(e){toast(e.message);}
+}
+async function beginImport(context) {
+  importing=context;
+  const {mode,book}=context;
+  $('importTitle').textContent=mode==='base'?'Шаг 1 · База палет':'Шаг 2 · Серийники и магазины';
+  $('columnWrap').hidden=mode==='base';
+  $('sheetSelect').innerHTML=book?book.sheets.map((s,i)=>`<option value="${i}">${esc(s.name)}</option>`).join(''):'<option value="0">Текстовый файл</option>';
+  $('sheetSelect').disabled=!book;
+  if(book&&mode==='base'){const idx=book.sheets.findIndex(s=>s.name===SEED.sheet);if(idx>=0)$('sheetSelect').value=idx;}
+  $('importDialog').showModal();
+  await updatePreview(true);
 }
 function setBase(next) {
   base=next;results=[];page=0;activeFilter='all';$('resultSearch').value='';
+  if(incoming)incoming.checked=false;
   document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
   baseUI();renderTable();persist();
   $('resultCard').innerHTML=base.records.length?`<div class="result-empty"><div class="target-icon">${icon('check')}</div><h2>База готова к поиску</h2><p>Загружено товаров: ${format(base.records.length)}.<br>Отсканируйте серийный номер или загрузите список.</p></div>`:`<div class="result-empty"><div class="target-icon">${icon('box')}</div><h2>Подключите базу товаров</h2><p>Загрузите Excel или вставьте ссылку на Google Таблицу.<br>После подключения можно искать серийные номера.</p></div>`;
+  showWorkflowStep(base.records.length?2:1);
 }
 function showSource() {
   const duplicatePallets=[...new Set(base.groups.filter(g=>g.pallet && base.groups.filter(x=>x.pallet===g.pallet).length>1).map(g=>g.pallet))];
@@ -530,8 +683,8 @@ function showSource() {
 function exportXlsx() {
   const xml=s=>String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const outputRows=orderedRows(results);
-  const data=[['Запрос','Палета','Товар / модель','Сотрудник','Столбцы','Ячейка Excel','Результат','Номер в базе','Лист','Подпись палеты','Модель из ячейки','Расхождение без SN, пробелов и разделителей','Позиция расхождения']];
-  for(const {result,record:r} of outputRows)data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',result.reason,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'',r?.difference?differenceText(r.difference):'',r?.difference?r.difference.position+1:'']);
+  const data=[['Запрос','Палета','Товар / модель в базе','Сотрудник','Столбцы','Ячейка Excel','Результат','Номер в базе','Лист базы','Подпись палеты','Модель из ячейки','Расхождение без SN, пробелов и разделителей','Позиция расхождения','Название из списка','SAP магазина / статус','Сеть / направление','Примечание из комментария','Ячейка списка','Источник списка']];
+  for(const {result,record:r} of outputRows){const input=result.input;data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',result.reason,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'',r?.difference?differenceText(r.difference):'',r?.difference?r.difference.position+1:'',input?.name||'',input?.sap||'',Reconcile.classifySap(input?.sap),input?.note||'',input?.cell||'',input?[input.file,input.sheet].filter(Boolean).join(' · '):'']);}
   const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="12" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="11" width="25" customWidth="1"/><col min="12" max="12" width="76" customWidth="1"/><col min="13" max="13" width="22" customWidth="1"/></cols><sheetData>${data.map((row,i)=>`<row r="${i+1}">${row.map((v,c)=>`<c r="${columnName(c)}${i+1}" s="${i===0?2:outputRows[i-1].result.fuzzy?1:0}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:M${data.length}"/></worksheet>`;
   const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const files={
@@ -544,6 +697,7 @@ function exportXlsx() {
   };
   files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
   files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  files['xl/worksheets/sheet1.xml']=files['xl/worksheets/sheet1.xml'].replace('A1:M','A1:S').replace('</cols>','<col min="14" max="19" width="28" customWidth="1"/><col min="17" max="17" width="65" customWidth="1"/></cols>');
   const blob=zipStored(files);
   download(blob,`Палеты — результаты ${new Date().toLocaleDateString('ru-RU')}.xlsx`);
 }
@@ -570,14 +724,15 @@ $('singleTab').onclick=()=>switchTab(false);$('batchTab').onclick=()=>switchTab(
 document.querySelector('.tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const batch=e.key==='Home'?false:e.key==='End'?true:$('batchPanel').hidden;switchTab(batch);$(batch?'batchTab':'singleTab').focus();}});
 $('batchInput').addEventListener('input',()=>{$('batchCount').textContent=`${format(batchQueries().length)} номеров`;});
 $('batchSearch').onclick=()=>search(batchQueries(),true);
-$('baseBtn').onclick=()=>$('baseFile').click();$('serialFileBtn').onclick=()=>$('serialFile').click();
+$('baseBtn').onclick=()=>$('baseFile').click();$('serialFileBtn').onclick=()=>$('serialFile').click();$('manualFileBtn').onclick=()=>$('serialFile').click();
 $('baseFile').onchange=async e=>{await importFile(e.target.files[0],'base');e.target.value='';};
 $('serialFile').onchange=async e=>{await importFile(e.target.files[0],'serials');e.target.value='';};
-$('sheetSelect').onchange=()=>updatePreview(true);$('columnSelect').onchange=()=>updatePreview(false);$('skipHeader').onchange=()=>updatePreview(false);
+$('sheetSelect').onchange=()=>updatePreview(true);
+for(const id of ['columnSelect','nameColumnSelect','sapColumnSelect','noteColumnSelect','skipHeader'])$(id).onchange=()=>updatePreview(false);
 $('confirmImport').onclick=()=>{
   if(!importing||$('confirmImport').disabled)return;
   if(importing.mode==='base'){setBase(importing.parsed);toast('База палет обновлена');}
-  else {const serials=selectedSerials();if(serials.length>10000){$('importError').textContent='В файле больше 10 000 номеров. Разделите список.';return;}$('batchInput').value=serials.join('\n');$('batchCount').textContent=`${format(serials.length)} номеров`;switchTab(true);toast('Список загружен. Нажмите «Найти по списку».');}
+  else {const entries=selectedIncomingEntries(),config=currentImportConfig(),sheet=importing.book?importing.book.sheets[Number($('sheetSelect').value)].name:'Текстовый файл';setIncomingSource({name:importing.name,sheet,entries,config,online:importing.online?{...importing.online,sheet,config}:null});toast('Список загружен. Нажмите «Сверить серийники и магазины».');}
   $('importDialog').close();
 };
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -593,11 +748,14 @@ $('resultSearch').addEventListener('input',()=>{page=0;renderTable();});$('prevP
 function setResultSort(order) {resultSort=order;page=0;renderTable();persist();}
 $('sortSelect').onchange=()=>setResultSort($('sortSelect').value);
 $('palletSortBtn').onclick=()=>setResultSort(resultSort==='asc'?'desc':'asc');
+$('step1Btn').onclick=() => showWorkflowStep(1);$('step2Btn').onclick=() => showWorkflowStep(2);$('stepNext').onclick=() => showWorkflowStep(2);$('changeBaseBtn').onclick=() => showWorkflowStep(1);
+$('checkIncomingBtn').onclick=runIncoming;
 restore();baseUI();renderTable();
+showWorkflowStep(base.records.length&&(incoming||results.length)?2:1);
 </script>
 <script>/* Google exports are read by our loopback helper to preserve every mixed-type serial. */
 window.PalletOnline = (() => {
-  const API='http://127.0.0.1:8874';
+  const API='http://127.0.0.1:8875';
   let candidate=null, dialogController=null, dialogVersion=0;
   let timer=null, refreshController=null, busy=false, sourceKey='', phase='saved', lastError='';
 
@@ -637,6 +795,10 @@ window.PalletOnline = (() => {
     try {name=decodeURIComponent(response.headers.get('X-Spreadsheet-Name')||'').replace(/\.xlsx$/i,'')||name;}catch{}
     return {book,name};
   }
+  async function loadRows(online,signal,force=false) {
+    const response=await fetch(API+'/api/google-sheet/rows',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',body:JSON.stringify({id:online.id,resourceKey:online.resourceKey||'',sheet:online.sheet,signature:online.rowSignature||'',force}),signal:AbortSignal.any([signal,AbortSignal.timeout(35000)].filter(Boolean))});
+    const data=await response.json();if(!response.ok)throw Error(data.error||'Не удалось обновить Google Таблицу.');return data;
+  }
   function render() {
     const online=source();
     $('onlineBar').hidden=!online;
@@ -674,14 +836,12 @@ window.PalletOnline = (() => {
     const controller=new AbortController();refreshController=controller;
     try {
       if(!navigator.onLine)throw Error('Нет интернета. Поиск выполняется по последней сохранённой копии.');
-      const link=parseLink(online.url), loaded=await loadWorkbook(link,controller.signal);
-      const index=loaded.book.sheets.findIndex(s=>s.name===online.sheet);
-      if(index<0)throw Error(`Лист «${online.sheet}» удалён или переименован. Подключите таблицу заново и выберите нужный лист.`);
-      const rows=await loaded.book.rows(index);
+      parseLink(online.url);const loaded=await loadRows(online,controller.signal,!silent);
       if(controller.signal.aborted || base.payload!==payloadAtStart)return false;
-      const next=parseBase({name:loaded.name,sheet:online.sheet,rows,online:{...online,lastSync:new Date().toISOString()}});
+      if(loaded.unchanged){online.lastSync=loaded.fetchedAt;phase='live';render();persist();if(!silent)toast('Изменений в базе нет.');return true;}
+      const next=parseBase({name:loaded.name,sheet:online.sheet,rows:loaded.rows,online:{...online,rowSignature:loaded.signature,lastSync:loaded.fetchedAt}});
       base=next;
-      results=results.map(r=>lookup(r.query));
+      results=results.map(r=>lookup(r.query,r.input,r.origin));
       phase='live';baseUI();renderTable();persist();
       if(results.length)renderResult(results[results.length-1]);
       if(!silent)toast('База обновлена из Google. Результаты поиска пересчитаны.');
@@ -761,7 +921,101 @@ window.PalletOnline = (() => {
   document.addEventListener('visibilitychange',()=>{if(!document.hidden && source()?.auto && Date.now()-Date.parse(source().lastSync)>60000)void refresh(true);});
   // Initialization runs after app.js has restored the saved workbook.
   setTimeout(baseChanged,0);
-  return {baseChanged,parseLink,loadWorkbook,refresh};
+  return {baseChanged,parseLink,loadWorkbook,loadRows,refresh};
+})();
+</script>
+<script>/* Independent online source for the second workflow step. */
+window.IncomingOnline=(()=>{
+  let key='',timer=null,controller=null,busy=false,phase='saved',error='',loadController=null;
+  const source=()=>incoming?.online||null;
+  const stamp=value=>new Date(value).toLocaleString('ru-RU');
+  function render(){
+    const online=source();$('incomingOnlineBar').hidden=!online;if(!online)return;
+    $('incomingAuto').checked=!!online.auto;$('incomingRefresh').disabled=busy;
+    $('incomingOnlineState').textContent=(phase==='loading'?'Обновляем список…':phase==='error'?'Сохранённая копия списка':phase==='live'?'Список обновлён из Google':'Google Таблица подключена')+` · ${stamp(online.lastSync)}`;
+    $('incomingOnlineError').hidden=!error;$('incomingOnlineError').textContent=error;
+  }
+  function schedule(){clearTimeout(timer);timer=null;if(source()?.auto)timer=setTimeout(()=>{if(!document.hidden)void refresh(true);else schedule();},60000);}
+  function changed(){
+    const online=source(),next=online?online.id+'\n'+online.sheet:'';
+    if(next!==key){key=next;controller?.abort();busy=false;error='';phase=online&&Date.now()-Date.parse(online.lastSync)<10000?'live':'saved';schedule();}
+    render();
+  }
+  async function refresh(silent=false){
+    if(!source()||busy)return false;
+    const snapshot=incoming,online=source(),current=new AbortController();controller=current;busy=true;phase='loading';error='';render();
+    try{
+      if(!navigator.onLine)throw Error('Нет интернета. Используется сохранённый список магазинов.');
+      PalletOnline.parseLink(online.url);const loaded=await PalletOnline.loadRows(online,current.signal,!silent);
+      if(current.signal.aborted||incoming!==snapshot)return false;
+      if(loaded.unchanged){online.lastSync=loaded.fetchedAt;phase='live';render();persist();if(!silent)toast('Изменений в списке нет.');return true;}
+      const rows=loaded.rows;
+      const config=Reconcile.resolve(rows,online.config||snapshot.config);
+      const entries=Reconcile.parse(rows,config,{name:loaded.name,sheet:online.sheet,columnName});
+      if(snapshot.checked&&results.filter(r=>r.origin!=='incoming').length+entries.length>10000)throw Error('Новый список не помещается в журнал. Скачайте результаты и очистите журнал.');
+      phase='live';setIncomingSource({name:loaded.name,sheet:online.sheet,entries,config,online:{...online,config,rowSignature:loaded.signature,lastSync:loaded.fetchedAt}},{refresh:true});
+      if(!silent)toast('Список обновлён. SAP, примечания и результаты сверки пересчитаны.');
+      return true;
+    }catch(e){if(!current.signal.aborted&&incoming===snapshot){phase='error';error=e.message+` Последняя успешная загрузка: ${stamp(online.lastSync)}.`;if(!silent)toast(e.message);}return false;}
+    finally{if(controller===current){controller=null;busy=false;render();schedule();}}
+  }
+  $('incomingGoogleBtn').onclick=()=>{$('incomingGoogleLink').value=source()?.url||'';$('incomingGoogleAuto').checked=source()?.auto??true;$('incomingGoogleError').textContent='';$('incomingGoogleDialog').showModal();$('incomingGoogleLink').focus();};
+  $('incomingGoogleForm').onsubmit=async event=>{
+    event.preventDefault();loadController?.abort();const current=new AbortController();loadController=current;
+    $('loadIncomingGoogle').disabled=true;$('incomingGoogleError').textContent='';
+    try{
+      const link=PalletOnline.parseLink($('incomingGoogleLink').value),loaded=await PalletOnline.loadWorkbook(link,current.signal);
+      if(current.signal.aborted)return;
+      const online={...link,auto:$('incomingGoogleAuto').checked,lastSync:new Date().toISOString()};
+      $('incomingGoogleDialog').close();await beginImport({mode:'serials',name:loaded.name,book:loaded.book,rows:null,online});
+    }catch(e){if(!current.signal.aborted)$('incomingGoogleError').textContent=e.message;}
+    finally{if(loadController===current){$('loadIncomingGoogle').disabled=false;loadController=null;}}
+  };
+  $('incomingGoogleDialog').addEventListener('close',()=>{loadController?.abort();$('loadIncomingGoogle').disabled=false;});
+  $('incomingRefresh').onclick=()=>void refresh();
+  $('incomingAuto').onchange=()=>{if(source()){source().auto=$('incomingAuto').checked;persist();render();schedule();}};
+  $('incomingDisconnect').onclick=()=>{if(incoming){controller?.abort();incoming={...incoming,online:null};changed();persist();toast('Обновление списка отключено. Строки и результаты сохранены.');}};
+  window.addEventListener('online',()=>{if(source()?.auto)void refresh(true);});
+  window.addEventListener('offline',()=>{if(source()){phase='error';error='Нет интернета. Используется последняя сохранённая копия списка.';render();}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&source()?.auto&&Date.now()-Date.parse(source().lastSync)>60000)void refresh(true);});
+  setTimeout(()=>{changed();if(source()?.auto)void refresh(true);},0);
+  return {changed,refresh};
+})();
+</script>
+<script>window.AppUpdates=(()=>{
+  const API='http://127.0.0.1:8875',PREF='pallet-finder-update-check';let info=null,busy=false;
+  function render(){
+    $('updateCurrent').textContent=info?.currentVersion||document.querySelector('meta[name="app-version"]').content;
+    $('updateLatest').textContent=info?.latestVersion||'—';
+    $('installUpdate').hidden=!info?.available;$('installUpdate').disabled=busy;
+    $('appUpdateBtn').classList.toggle('has-update',!!info?.available);
+    $('updateDescription').textContent=info?.available?'Новая версия готова к установке. Данные сверки сохранятся, приложение перезапустится.':info?'Установлена актуальная версия.':'Проверяем новые версии на GitHub…';
+  }
+  async function check(force=false){
+    if(busy)return;busy=true;$('checkUpdate').disabled=true;$('updateError').textContent='';
+    try{
+      const response=await fetch(API+'/api/app-update'+(force?'?force=1':''),{credentials:'omit',signal:AbortSignal.timeout(20000)}),data=await response.json();
+      if(!response.ok)throw Error(data.error||'Не удалось проверить обновление.');
+      info=data;render();
+    }catch(e){if($('updateDialog').open)$('updateError').textContent='Не удалось проверить обновления. Проверьте интернет и запустите приложение через EXE.';}
+    finally{busy=false;$('checkUpdate').disabled=false;render();}
+  }
+  $('appUpdateBtn').onclick=()=>{$('updateDialog').showModal();render();void check();};
+  $('checkUpdate').onclick=()=>void check(true);
+  $('installUpdate').onclick=async()=>{
+    if(!info?.available||busy)return;
+    if(!persist()){$('updateError').textContent='Не удалось сохранить данные перед перезапуском. Скачайте результаты и освободите место в браузере.';return;}busy=true;render();$('updateError').textContent='';$('updateDescription').textContent='Загружаем новую версию. После проверки файл запустится автоматически…';
+    try{
+      const response=await fetch(API+'/api/app-update/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',signal:AbortSignal.timeout(120000)}),data=await response.json();
+      if(!response.ok)throw Error(data.error||'Не удалось установить обновление.');
+      $('updateDescription').textContent='Обновление загружено. Открывается новая версия приложения…';
+    }catch(e){busy=false;$('updateError').textContent=e.message;render();}
+  };
+  try{$('autoUpdateCheck').checked=localStorage.getItem(PREF)!=='off';}catch{}
+  $('autoUpdateCheck').onchange=()=>{try{localStorage.setItem(PREF,$('autoUpdateCheck').checked?'on':'off');}catch{}};
+  setTimeout(()=>{if($('autoUpdateCheck').checked)void check();},15000);
+  setInterval(()=>{if($('autoUpdateCheck').checked&&!document.hidden)void check();},3600000);
+  return {check};
 })();
 </script>
 </body>

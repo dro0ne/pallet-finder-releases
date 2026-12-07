@@ -1,6 +1,6 @@
 /* Google exports are read by our loopback helper to preserve every mixed-type serial. */
 window.PalletOnline = (() => {
-  const API='http://127.0.0.1:8874';
+  const API='http://127.0.0.1:8875';
   let candidate=null, dialogController=null, dialogVersion=0;
   let timer=null, refreshController=null, busy=false, sourceKey='', phase='saved', lastError='';
 
@@ -40,6 +40,10 @@ window.PalletOnline = (() => {
     try {name=decodeURIComponent(response.headers.get('X-Spreadsheet-Name')||'').replace(/\.xlsx$/i,'')||name;}catch{}
     return {book,name};
   }
+  async function loadRows(online,signal,force=false) {
+    const response=await fetch(API+'/api/google-sheet/rows',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',body:JSON.stringify({id:online.id,resourceKey:online.resourceKey||'',sheet:online.sheet,signature:online.rowSignature||'',force}),signal:AbortSignal.any([signal,AbortSignal.timeout(35000)].filter(Boolean))});
+    const data=await response.json();if(!response.ok)throw Error(data.error||'Не удалось обновить Google Таблицу.');return data;
+  }
   function render() {
     const online=source();
     $('onlineBar').hidden=!online;
@@ -77,14 +81,12 @@ window.PalletOnline = (() => {
     const controller=new AbortController();refreshController=controller;
     try {
       if(!navigator.onLine)throw Error('Нет интернета. Поиск выполняется по последней сохранённой копии.');
-      const link=parseLink(online.url), loaded=await loadWorkbook(link,controller.signal);
-      const index=loaded.book.sheets.findIndex(s=>s.name===online.sheet);
-      if(index<0)throw Error(`Лист «${online.sheet}» удалён или переименован. Подключите таблицу заново и выберите нужный лист.`);
-      const rows=await loaded.book.rows(index);
+      parseLink(online.url);const loaded=await loadRows(online,controller.signal,!silent);
       if(controller.signal.aborted || base.payload!==payloadAtStart)return false;
-      const next=parseBase({name:loaded.name,sheet:online.sheet,rows,online:{...online,lastSync:new Date().toISOString()}});
+      if(loaded.unchanged){online.lastSync=loaded.fetchedAt;phase='live';render();persist();if(!silent)toast('Изменений в базе нет.');return true;}
+      const next=parseBase({name:loaded.name,sheet:online.sheet,rows:loaded.rows,online:{...online,rowSignature:loaded.signature,lastSync:loaded.fetchedAt}});
       base=next;
-      results=results.map(r=>lookup(r.query));
+      results=results.map(r=>lookup(r.query,r.input,r.origin));
       phase='live';baseUI();renderTable();persist();
       if(results.length)renderResult(results[results.length-1]);
       if(!silent)toast('База обновлена из Google. Результаты поиска пересчитаны.');
@@ -164,5 +166,5 @@ window.PalletOnline = (() => {
   document.addEventListener('visibilitychange',()=>{if(!document.hidden && source()?.auto && Date.now()-Date.parse(source().lastSync)>60000)void refresh(true);});
   // Initialization runs after app.js has restored the saved workbook.
   setTimeout(baseChanged,0);
-  return {baseChanged,parseLink,loadWorkbook,refresh};
+  return {baseChanged,parseLink,loadWorkbook,loadRows,refresh};
 })();

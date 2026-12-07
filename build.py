@@ -2,6 +2,7 @@
 import argparse
 import json
 from pathlib import Path
+from app_updater import CURRENT_VERSION
 
 ROOT = Path(__file__).parent
 DEFAULT_SHEET = 'Скан товаров для опалечивания'
@@ -21,9 +22,10 @@ def build(source=None):
         workbook.close()
         payload = {'name': source.name, 'sheet': sheet.title, 'rows': rows}
     html = (ROOT / 'index.html').read_text(encoding='utf-8')
-    for placeholder, filename in [('APP_CSS', 'styles.css'), ('XLSX_JS', 'xlsx.js'), ('MATCH_JS', 'matching.js'), ('APP_JS', 'app.js'), ('GOOGLE_JS', 'google.js')]:
+    for placeholder, filename in [('APP_CSS', 'styles.css'), ('XLSX_JS', 'xlsx.js'), ('MATCH_JS', 'matching.js'), ('RECONCILE_JS', 'reconcile.js'), ('APP_JS', 'app.js'), ('GOOGLE_JS', 'google.js'), ('INCOMING_GOOGLE_JS', 'incoming-google.js'), ('UPDATER_JS','updater.js')]:
         html = html.replace('/* ' + placeholder + ' */', (ROOT / filename).read_text(encoding='utf-8'))
     html = html.replace('/* SEED_DATA */', json.dumps(payload, ensure_ascii=False).replace('<', '\\u003c'))
+    html = html.replace('/* APP_VERSION */',CURRENT_VERSION)
     output = ROOT / 'Поиск палет.html'
     output.write_text(html, encoding='utf-8')
     print(json.dumps({'output': str(output), 'bundled_database': not payload.get('empty', False), 'bytes': output.stat().st_size}, ensure_ascii=True))

@@ -1,0 +1,73 @@
+/* Incoming store data stays attached to its own row, including duplicate serials. */
+const Reconcile = (() => {
+  const header = value => String(value??'').trim().toLowerCase().replace(/[\s\/_\\.\-:*№]+/g,'');
+  function role(value) {
+    const h=header(value);
+    if(/^(sn|сн|serial|serialnumber|серийник|сери[а-я]*(номер|номера)?(sn)?)$/u.test(h))return 'serial';
+    if(/^(sap|сап|sapмагазина|сапмагазина|sapкод|кодsap|кодмагазина|магазинsap|гдечислитсястатус|гдечислится|статус)$/.test(h))return 'sap';
+    if(/^(комментарий|комментарии|примечание|примечания|comment|comments|note|notes)/.test(h))return 'note';
+    if(/^(название|наименование|товар|модель|name|product)/.test(h))return 'name';
+    return '';
+  }
+  function classifySap(value) {
+    const code=String(value??'').trim().toUpperCase();
+    if(code==='X0URSM2M')return 'Ремонт';
+    if(code==='X0CTSM5U'||code.startsWith('11'))return 'Перекрёсток';
+    if(code==='X0CTSM4M'||code.startsWith('13'))return 'Пятёрочка';
+    return '';
+  }
+  function guess(rows) {
+    const rowNumbers=Object.keys(rows).map(Number).sort((a,b)=>a-b);
+    const detected=rowNumbers.slice(0,30).find(r=>Object.values(rows[r]).some(v=>role(v)==='serial'));
+    const headerRow=detected??rowNumbers[0]??1,values=rows[headerRow]||{};
+    const columns={serial:null,name:null,sap:null,note:null};
+    for(const [col,value] of Object.entries(values)){const r=role(value);if(r&&columns[r]===null)columns[r]=Number(col);}
+    const all=[...new Set(Object.values(rows).flatMap(r=>Object.keys(r).map(Number)))].sort((a,b)=>a-b);
+    if(columns.serial===null)columns.serial=all.length>=3?all[1]:all[0]??0;
+    if(!detected&&all.length>=3){columns.name=all[0];columns.sap=all[2];columns.note=all[3]??null;}
+    return {headerRow,skipHeader:detected!==undefined,columns};
+  }
+  function config(rows,columns,skipHeader,headerRow=guess(rows).headerRow) {
+    const labels={};
+    for(const field of ['serial','name','sap','note']) {
+      const col=columns[field];labels[field]=col===null||col===undefined?'':String(rows[headerRow]?.[col]??'');
+    }
+    return {headerRow,skipHeader:!!skipHeader,columns:{...columns},labels};
+  }
+  function resolve(rows,saved) {
+    if(!saved.skipHeader)return {...saved,columns:{...saved.columns}};
+    const serialLabel=header(saved.labels?.serial),numbers=Object.keys(rows).map(Number).sort((a,b)=>a-b);
+    const headerRow=numbers.slice(0,30).find(r=>Object.values(rows[r]).some(v=>header(v)===serialLabel));
+    if(headerRow===undefined)throw Error('Заголовок столбца SN изменился. Подключите список заново и проверьте столбцы.');
+    const values=rows[headerRow],columns={};
+    for(const field of ['serial','name','sap','note']) {
+      const old=saved.columns[field];
+      if(old===null||old===undefined){columns[field]=null;continue;}
+      const label=header(saved.labels[field]);
+      if(header(values[old])===label){columns[field]=old;continue;}
+      const found=Object.entries(values).filter(([,v])=>header(v)===label);
+      if(found.length!==1)throw Error(`Столбец «${saved.labels[field]}» изменился. Подключите список заново.`);
+      columns[field]=Number(found[0][0]);
+    }
+    return config(rows,columns,true,headerRow);
+  }
+  function clean(entry) {
+    if(!entry)return null;
+    return {query:String(entry.query??'').trim(),name:String(entry.name??''),sap:String(entry.sap??'').trim(),note:String(entry.note??''),row:Number(entry.row)||null,cell:String(entry.cell??''),file:String(entry.file??''),sheet:String(entry.sheet??'')};
+  }
+  function parse(rows,settings,source={}) {
+    const entries=[],columns=settings.columns;
+    if(columns.serial===null||columns.serial===undefined)throw Error('Выберите столбец с SN.');
+    for(const r of Object.keys(rows).map(Number).sort((a,b)=>a-b)) {
+      if(settings.skipHeader&&r<=settings.headerRow)continue;
+      const values=rows[r],query=String(values[columns.serial]??'').trim();
+      if(!query)continue;
+      const value=field=>columns[field]===null||columns[field]===undefined?'':String(values[columns[field]]??'');
+      entries.push(clean({query,name:value('name'),sap:value('sap'),note:value('note'),row:r,cell:(source.columnName?.(columns.serial)||String(columns.serial+1))+r,file:source.name||'',sheet:source.sheet||''}));
+    }
+    if(!entries.length)throw Error('В выбранном столбце нет серийных номеров.');
+    if(entries.length>10000)throw Error('В списке больше 10 000 номеров. Разделите его или выберите другой лист.');
+    return entries;
+  }
+  return {role,header,classifySap,guess,config,resolve,clean,parse};
+})();
