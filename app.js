@@ -65,35 +65,58 @@ function initialBase(payload) {
 }
 let base = initialBase(SEED), incoming=null, results = [], activeFilter='all', resultSort='recent', page=0, toastTimer;
 const PAGE_SIZE=60, STORAGE_KEY='pallet-finder-v1';
+let booting=true,saveSequence=0,saveClock=0,lastQuery='',draftTimer;
 function toast(message) { $('toast').textContent=message; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(() => $('toast').hidden=true, 4500); }
-function persist() {
+function workspaceState() {
+  saveClock=Math.max(Date.now(),saveClock+1);
+  return {formatVersion:2,savedAt:new Date(saveClock).toISOString(),payload:base.payload,incoming,results:results.map(r=>({query:r.query,input:r.input,origin:r.origin})),sort:resultSort,manualText:$('batchInput').value,scanText:$('scanInput').value,ui:{step:$('step1Panel').hidden?2:1,batch:!$('batchPanel').hidden,filter:activeFilter,search:$('resultSearch').value,theme:document.documentElement.dataset.theme||'dark',lastQuery,page}};
+}
+function persist(reason='Автосохранение') {
+  if(booting)return false;
+  const state=workspaceState(),sequence=++saveSequence;let browserSaved=false;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({payload:base.payload,incoming,results:results.map(r=>({query:r.query,input:r.input,origin:r.origin})),sort:resultSort,manualText:$('batchInput').value}));
-    $('saveState').textContent='Сохранено в браузере';
-    $('storageWarning').hidden=true;
-    return true;
-  } catch {
-    $('saveState').textContent='Только текущий сеанс';
-    $('storageWarning').textContent='Браузер не смог сохранить базу и результаты. Они доступны до закрытия страницы. Скачайте результаты перед выходом.';
-    $('storageWarning').hidden=false;
-    return false;
-  }
+    localStorage.setItem(STORAGE_KEY,JSON.stringify(state));browserSaved=true;
+  } catch {}
+  $('saveState').textContent='Сохраняем на компьютере…';
+  void LocalState.save(state,reason,ok=>{
+    if(sequence!==saveSequence)return;
+    $('saveState').textContent=ok?'Сохранено на компьютере':browserSaved?'Сохранено в браузере':'Не удалось сохранить';
+    $('storageWarning').hidden=ok;
+    if(!ok)$('storageWarning').textContent=(browserSaved?'На компьютере сохранить не удалось; дополнительная копия осталась в браузере. ':'Не удалось сохранить работу. ')+'Откройте «История» и скачайте резервную копию перед выходом.';
+  });return browserSaved;
+}
+function applyWorkspace(saved) {
+  if(!saved||!saved.payload||!Array.isArray(saved.results||[]))throw Error('Некорректная копия приложения.');
+  const nextBase=initialBase(saved.payload);
+  if(saved.incoming&&(!Array.isArray(saved.incoming.entries)||saved.incoming.entries.length>10000||saved.incoming.entries.some(r=>!r||typeof r!=='object')))throw Error('Некорректный список магазинов.');
+  if((saved.results||[]).length>10000||(saved.results||[]).some(r=>!r||typeof r.query!=='string'))throw Error('Некорректный журнал поиска.');
+  const previous={base,incoming,results};
+  try {
+    base=nextBase;incoming=saved.incoming?{...saved.incoming,entries:saved.incoming.entries.map(Reconcile.clean)}:null;
+    results=compactManualResults((saved.results||[]).map(r=>lookup(r.query,r.input,r.origin)));
+  }catch(error){base=previous.base;incoming=previous.incoming;results=previous.results;throw error;}
+  resultSort=['recent','asc','desc'].includes(saved.sort)?saved.sort:'recent';
+  $('batchInput').value=typeof saved.manualText==='string'?saved.manualText:'';$('scanInput').value=typeof saved.scanText==='string'?saved.scanText:'';
+  $('batchCount').textContent=`${format(batchQueries().length)} номеров`;
+  activeFilter=['all','found','similar','review','missing'].includes(saved.ui?.filter)?saved.ui.filter:'all';
+  $('resultSearch').value=String(saved.ui?.search||'');
+  document.querySelectorAll('.filter').forEach(button=>button.classList.toggle('active',button.dataset.filter===activeFilter));
+  document.documentElement.dataset.theme=saved.ui?.theme==='light'?'light':'dark';
+  saveClock=Math.max(saveClock,Date.parse(saved.savedAt)||0);lastQuery=String(saved.ui?.lastQuery||'');
 }
 function restore() {
-  try {
-    const text=localStorage.getItem(STORAGE_KEY);
-    if (text) {
-      const saved=JSON.parse(text);
-      base=initialBase(saved.payload);
-      if(saved.incoming?.entries?.length<=10000)incoming={...saved.incoming,entries:saved.incoming.entries.map(Reconcile.clean)};
-      // Recompute results against the restored workbook, never trust stale serialized matches.
-      results=compactManualResults((saved.results || []).slice(-10000).map(r => lookup(r.query,r.input,r.origin)));
-      if(['recent','asc','desc'].includes(saved.sort))resultSort=saved.sort;
-      if(typeof saved.manualText==='string')$('batchInput').value=saved.manualText;
-      $('saveState').textContent='Сохранено в браузере';
-    }
-    if(localStorage.getItem('pallet-theme')==='light') document.documentElement.dataset.theme='light';
-  } catch { $('storageWarning').textContent='Сохранённые данные недоступны. Подключите базу Excel или Google Таблицу.'; $('storageWarning').hidden=false; }
+  try {const text=localStorage.getItem(STORAGE_KEY);if(text){const saved=JSON.parse(text);if(!saved.ui&&localStorage.getItem('pallet-theme')==='light')saved.ui={theme:'light'};applyWorkspace(saved);return saved;}}catch{}
+  return null;
+}
+function renderWorkspace(saved,message='Работа восстановлена') {
+  baseUI();renderTable();showWorkflowStep([1,2].includes(saved?.ui?.step)?saved.ui.step:base.records.length&&(incoming||results.length)?2:1);
+  switchTab(!!saved?.ui?.batch);
+  if(lastQuery)renderResult(lookup(lastQuery));
+  else if(base.records.length||incoming||results.length)$('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">${esc(message)}</div><h2>${format(results.length)} результатов</h2><p>${esc(base.payload.name)}</p><p>${esc(incoming?.name||'Список магазинов не загружен')}</p><p class="result-message">База, магазины и серийные номера восстановлены. Результаты показаны в таблице ниже.</p></div>`;
+  if(Number.isInteger(saved?.ui?.page)&&saved.ui.page>0)goTablePage(saved.ui.page);
+}
+async function saveBeforeUpdate() {
+  persist('Перед обновлением');return await LocalState.flush();
 }
 function lookup(query,input=null,origin='manual') {
   const options=origin==='incoming'?[]:incomingContexts(query);
@@ -149,7 +172,7 @@ function renderIncomingUI() {
 function setIncomingSource(next,{refresh=false}={}) {
   const checked=refresh&&!!incoming?.checked;
   incoming={...next,entries:next.entries.map(Reconcile.clean),checked};
-  if(!refresh){results=[];resetResultFilters();$('batchInput').value='';$('batchCount').textContent='0 номеров';}
+  if(!refresh){results=[];lastQuery='';resetResultFilters();$('batchInput').value='';$('batchCount').textContent='0 номеров';}
   renderIncomingUI();if(!refresh)showWorkflowStep(2);
   if(checked&&base.records.length)runIncoming({silent:true});else{renderTable();persist();}
 }
@@ -162,7 +185,7 @@ function runIncoming({silent=false}={}) {
   const added=incoming.entries.map(row=>lookup(row.query,row,'incoming'));
   results=[...manual,...added];incoming.checked=true;page=0;
   if(!silent)resetResultFilters();
-  renderTable();persist();
+  lastQuery='';renderTable();persist('Сверка списка');
   const found=added.filter(r=>r.kind==='found').length,near=added.filter(r=>r.fuzzy).length,missing=added.filter(r=>r.kind==='missing').length;
   $('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">СВЕРКА СЕРИЙНИКОВ И МАГАЗИНОВ</div><div class="pallet-number" style="font-size:44px;margin-top:18px">${format(added.length)} строк</div><h3>${esc(incoming.name)}</h3><div class="result-details"><div><span>Точно найдены</span><b>${format(found)}</b></div><div><span>Похожие номера</span><b>${format(near)}</b></div><div><span>Не найдены</span><b>${format(missing)}</b></div></div><p class="result-message">SAP, сеть или направление и комментарий сохранены отдельно для каждой строки. Полный текст магазина и места показан в «Комментарий».</p></div>`;
   if(!silent){toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);showEquipmentResults();}return true;
@@ -173,6 +196,7 @@ function inputDetails(input) {
   return `<section class="input-details"><h3>Данные из списка магазинов</h3>${input.name?`<p>${esc(input.name)}</p>`:''}<div class="result-details"><div><span>Где числится/статус</span><b>${esc(input.sap||'Не передан')}</b></div><div><span>Сеть / направление</span><b>${esc(network||'Не определено')}</b></div><div><span>Ячейка списка</span><b>${esc(input.cell||'—')}</b></div></div><div class="input-note"><span>Комментарий</span><p>${esc(input.note||'Комментарий не указан')}</p></div></section>`;
 }
 function renderResult(result) {
+  lastQuery=result.query;
   const top=`<div class="result-top"><div class="eyebrow">РЕЗУЛЬТАТ ПОИСКА</div><span class="status ${result.kind}">${esc(result.reason)}</span></div><div class="result-serial">${esc(result.query)}</div>`;
   let html=top;
   if (!result.matches.length) html+=`<h2 class="result-not-found">Товар не найден</h2><p class="result-message">Проверьте номер и актуальность базы. Поиск выполнен в листе «${esc(base.payload.sheet)}».</p>`;
@@ -280,13 +304,15 @@ function search(queries, batch=false) {
   const retained=compactManualResults(results).filter(r=>r.origin==='incoming'||!keys.has(normalize(r.query)));
   const added=checked.filter(r=>!imported.has(normalize(r.query)));
   if (retained.length+added.length>10000) {toast('В журнале помещается 10 000 запросов. Скачайте результаты и очистите журнал.');return;}
-  results=[...retained,...added];resetResultFilters();renderTable();persist();
+  results=[...retained,...added];resetResultFilters();renderTable();
   if (!batch) renderResult(checked[0]);
   else {
+    lastQuery='';
     const counts={found:0,review:0,missing:0}; checked.forEach(r=>counts[r.kind]++);
     $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Готово</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(checked.length)} номеров</div><h3>Список обработан</h3><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div><p class="result-message">${new Set(queries.map(normalize)).size<queries.length?'Повторяющиеся номера в ручном списке объединены. ':''}Повторная проверка обновляет результаты без добавления копий. Места хранения показаны в таблице ниже. Скачайте Excel, чтобы передать список коллегам.</p></div>`;
     toast(`Обработано номеров: ${format(checked.length)}`);showEquipmentResults();
   }
+  persist('Поиск оборудования');
 }
 // Text parser preserves quoted fields, delimiters inside quotes and Windows line endings.
 function parseDelimited(text, delimiter) {
@@ -395,12 +421,13 @@ async function beginImport(context) {
   await updatePreview(true);
 }
 function setBase(next) {
-  base=next;results=[];page=0;activeFilter='all';$('resultSearch').value='';
+  base=next;results=[];lastQuery='';page=0;activeFilter='all';$('resultSearch').value='';
   if(incoming)incoming.checked=false;
   document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
-  baseUI();renderTable();persist();
+  baseUI();renderTable();
   $('resultCard').innerHTML=base.records.length?`<div class="result-empty"><div class="target-icon">${icon('check')}</div><h2>База готова к поиску</h2><p>Загружено товаров: ${format(base.records.length)}.<br>Отсканируйте серийный номер или загрузите список.</p></div>`:`<div class="result-empty"><div class="target-icon">${icon('box')}</div><h2>Подключите базу товаров</h2><p>Загрузите Excel или вставьте ссылку на Google Таблицу.<br>После подключения можно искать серийные номера.</p></div>`;
   showWorkflowStep(base.records.length?2:1);
+  persist('Загрузка базы');
 }
 function showSource() {
   const duplicatePallets=[...new Set(base.groups.filter(g=>g.pallet && base.groups.filter(x=>x.pallet===g.pallet).length>1).map(g=>g.pallet))];
@@ -445,7 +472,7 @@ function zipStored(files) {
 }
 function download(blob,name) {const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 
-$('scanForm').addEventListener('submit',e=>{e.preventDefault();const query=$('scanInput').value.trim();search(query?[query]:[]);$('scanInput').value='';$('scanInput').focus();});
+$('scanForm').addEventListener('submit',e=>{e.preventDefault();const query=$('scanInput').value.trim();$('scanInput').value='';search(query?[query]:[]);$('scanInput').focus();});
 function switchTab(batch) {
   $('singlePanel').hidden=batch;$('batchPanel').hidden=!batch;
   for(const [id,selected] of [['singleTab',!batch],['batchTab',batch]]) {$(id).classList.toggle('active',selected);$(id).setAttribute('aria-selected',selected);$(id).tabIndex=selected?0:-1;}
@@ -453,7 +480,7 @@ function switchTab(batch) {
 }
 $('singleTab').onclick=()=>switchTab(false);$('batchTab').onclick=()=>switchTab(true);
 document.querySelector('.tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const batch=e.key==='Home'?false:e.key==='End'?true:$('batchPanel').hidden;switchTab(batch);$(batch?'batchTab':'singleTab').focus();}});
-$('batchInput').addEventListener('input',()=>{$('batchCount').textContent=`${format(batchQueries().length)} номеров`;});
+$('batchInput').addEventListener('input',()=>{$('batchCount').textContent=`${format(batchQueries().length)} номеров`;scheduleDraft();});
 $('batchSearch').onclick=()=>{const queries=batchQueries();if(!queries.length&&incoming?.entries.length)runIncoming();else search(queries,true);};
 $('baseBtn').onclick=()=>$('baseFile').click();$('serialFileBtn').onclick=()=>$('serialFile').click();$('manualFileBtn').onclick=()=>$('serialFile').click();
 $('baseFile').onchange=async e=>{await importFile(e.target.files[0],'base');e.target.value='';};
@@ -471,7 +498,7 @@ $('importDialog').addEventListener('close',()=>{importing=null;previewRevision++
 $('helpBtn').onclick=()=>$('helpDialog').showModal();$('sourceBtn').onclick=showSource;
 $('restoreBtn').textContent=SEED.empty?'Сбросить базу':'Исходная база';
 $('restoreBtn').onclick=()=>{if(confirm(SEED.empty?'Сбросить подключённую базу и результаты? После этого можно подключить другую таблицу.':'Вернуть исходную базу? Результаты поиска будут очищены.')){setBase(initialBase(SEED));$('sourceDialog').close();toast(SEED.empty?'База сброшена. Подключите Excel или Google Таблицу.':'Исходная база восстановлена.');}};
-$('clearBtn').onclick=()=>{if(confirm('Очистить результаты поиска? База палет сохранится.')){results=[];page=0;renderTable();persist();$('resultCard').innerHTML='<div class="result-empty"><div class="target-icon">'+icon('scan')+'</div><h2>Готово к следующему поиску</h2><p>Отсканируйте товар или загрузите список серийников.</p></div>';}};
+$('clearBtn').onclick=()=>{if(confirm('Очистить результаты поиска? База палет сохранится.')){results=[];lastQuery='';page=0;renderTable();persist('Очистка результатов');$('resultCard').innerHTML='<div class="result-empty"><div class="target-icon">'+icon('scan')+'</div><h2>Готово к следующему поиску</h2><p>Отсканируйте товар или загрузите список серийников.</p></div>';}};
 $('exportBtn').onclick=exportXlsx;
 $('theme').onclick=()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('pallet-theme',light?'light':'dark');}catch{}};
 document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{activeFilter=b.dataset.filter;page=0;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTable();});
@@ -482,5 +509,22 @@ $('sortSelect').onchange=()=>setResultSort($('sortSelect').value);
 $('palletSortBtn').onclick=()=>setResultSort(resultSort==='asc'?'desc':'asc');
 $('step1Btn').onclick=() => showWorkflowStep(1);$('step2Btn').onclick=() => showWorkflowStep(2);$('stepNext').onclick=() => showWorkflowStep(2);$('changeBaseBtn').onclick=() => showWorkflowStep(1);
 $('checkIncomingBtn').onclick=runIncoming;
-restore();baseUI();renderTable();
-showWorkflowStep(base.records.length&&(incoming||results.length)?2:1);
+function scheduleDraft(){if(booting)return;clearTimeout(draftTimer);draftTimer=setTimeout(()=>persist('Черновик'),350);}
+$('scanInput').addEventListener('input',scheduleDraft);
+for(const id of ['step1Btn','step2Btn','stepNext','changeBaseBtn','singleTab','batchTab','theme'])$(id).addEventListener('click',scheduleDraft);
+$('resultSearch').addEventListener('input',scheduleDraft);
+document.querySelectorAll('.filter').forEach(button=>button.addEventListener('click',scheduleDraft));
+addEventListener('pagehide',()=>{if(!booting){const state=workspaceState();try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch{}LocalState.closing({savedAt:state.savedAt,manualText:state.manualText,scanText:state.scanText,ui:state.ui});}});
+document.querySelector('main').inert=true;
+window.AppReady=(async()=>{
+  let selected=restore(),native=false,migrate=false;
+  try{
+    const stored=await LocalState.load();native=true;
+    if(stored.state&&(!selected?.savedAt||String(stored.state.savedAt||'')>=selected.savedAt)){applyWorkspace(stored.state);selected=stored.state;}
+    else migrate=!!selected;
+  }catch{}
+  booting=false;document.querySelector('main').inert=false;renderWorkspace(selected);
+  $('saveState').textContent=selected?(native?'Сохранено на компьютере':'Сохранено в браузере'):'Нет сохранённой работы';
+  if(migrate)persist('Перенос сохранённой работы');
+  initWorkspaceHistory();
+})();

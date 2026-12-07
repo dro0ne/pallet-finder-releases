@@ -20,7 +20,8 @@ window.AppUpdates=(()=>{
   $('checkUpdate').onclick=()=>void check(true);
   $('installUpdate').onclick=async()=>{
     if(!info?.available||busy)return;
-    if(!persist()){$('updateError').textContent='Не удалось сохранить данные перед перезапуском. Скачайте результаты и освободите место в браузере.';return;}busy=true;render();$('updateError').textContent='';$('updateDescription').textContent='Загружаем новую версию. После проверки файл запустится автоматически…';
+    busy=true;render();
+    if(!await saveBeforeUpdate()){busy=false;$('updateError').textContent='Не удалось сохранить данные перед перезапуском. Откройте «История» и скачайте резервную копию.';render();return;}$('updateError').textContent='';$('updateDescription').textContent='Загружаем новую версию. После проверки файл запустится автоматически…';
     try{
       const response=await fetch(API+'/api/app-update/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',signal:AbortSignal.timeout(120000)}),data=await response.json();
       if(!response.ok)throw Error(data.error||'Не удалось установить обновление.');

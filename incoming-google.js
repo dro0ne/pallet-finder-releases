@@ -52,6 +52,6 @@ window.IncomingOnline=(()=>{
   window.addEventListener('online',()=>{if(source()?.auto)void refresh(true);});
   window.addEventListener('offline',()=>{if(source()){phase='error';error='Нет интернета. Используется последняя сохранённая копия списка.';render();}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&source()?.auto&&Date.now()-Date.parse(source().lastSync)>60000)void refresh(true);});
-  setTimeout(()=>{changed();if(source()?.auto)void refresh(true);},0);
+  window.AppReady.then(()=>{changed();if(source()?.auto)void refresh(true);});
   return {changed,refresh};
 })();

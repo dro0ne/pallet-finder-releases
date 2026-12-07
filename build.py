@@ -22,7 +22,7 @@ def build(source=None):
         workbook.close()
         payload = {'name': source.name, 'sheet': sheet.title, 'rows': rows}
     html = (ROOT / 'index.html').read_text(encoding='utf-8')
-    for placeholder, filename in [('APP_CSS', 'styles.css'), ('XLSX_JS', 'xlsx.js'), ('MATCH_JS', 'matching.js'), ('RECONCILE_JS', 'reconcile.js'), ('APP_JS', 'app.js'), ('GOOGLE_JS', 'google.js'), ('INCOMING_GOOGLE_JS', 'incoming-google.js'), ('UPDATER_JS','updater.js')]:
+    for placeholder, filename in [('APP_CSS', 'styles.css'), ('XLSX_JS', 'xlsx.js'), ('MATCH_JS', 'matching.js'), ('RECONCILE_JS', 'reconcile.js'), ('LOCAL_STATE_JS','local-state.js'), ('HISTORY_JS','history.js'), ('APP_JS', 'app.js'), ('GOOGLE_JS', 'google.js'), ('INCOMING_GOOGLE_JS', 'incoming-google.js'), ('UPDATER_JS','updater.js')]:
         html = html.replace('/* ' + placeholder + ' */', (ROOT / filename).read_text(encoding='utf-8'))
     html = html.replace('/* SEED_DATA */', json.dumps(payload, ensure_ascii=False).replace('<', '\\u003c'))
     html = html.replace('/* APP_VERSION */',CURRENT_VERSION)

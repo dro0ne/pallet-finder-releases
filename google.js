@@ -165,6 +165,6 @@ window.PalletOnline = (() => {
   window.addEventListener('offline',()=>{if(source()){phase='error';lastError='Нет интернета. Поиск выполняется по последней сохранённой копии.';render();}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden && source()?.auto && Date.now()-Date.parse(source().lastSync)>60000)void refresh(true);});
   // Initialization runs after app.js has restored the saved workbook.
-  setTimeout(baseChanged,0);
+  window.AppReady.then(baseChanged);
   return {baseChanged,parseLink,loadWorkbook,loadRows,refresh};
 })();

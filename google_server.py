@@ -13,6 +13,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from google_rows import sheet_values, signature
 import app_updater
+import state_store
 
 HOST, PORT = '127.0.0.1', 8875
 APP_ID = 'pallet-finder-google-v2'
@@ -168,6 +169,15 @@ class Handler(BaseHTTPRequestHandler):
             self.json(403, {'error': 'Недопустимый источник запроса.'})
         elif self.path == '/health':
             self.json(200, {'app': APP_ID,'version':app_updater.CURRENT_VERSION})
+        elif self.path=='/api/workspace' or self.path=='/api/history' or re.fullmatch(r'/api/history/\d+',self.path):
+            try:
+                store=state_store.StateStore()
+                if self.path=='/api/workspace':data=store.current()
+                elif self.path=='/api/history':data={'items':store.history()}
+                else:data=store.get(int(self.path.rsplit('/',1)[1]))
+                self.json(200,data)
+            except ValueError as error:self.json(400,{'error':str(error)})
+            except Exception:self.json(500,{'error':'Не удалось прочитать локальную историю. Данные не удалены.'})
         elif self.path in ('/api/app-update','/api/app-update?force=1'):
             try:self.json(200,app_updater.latest(force='force=1' in self.path))
             except Exception:self.json(502,{'error':'Не удалось проверить GitHub. Проверьте интернет и повторите позже.','currentVersion':app_updater.CURRENT_VERSION})
@@ -177,6 +187,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             self.json(403, {'error': 'Недопустимый источник запроса.'})
+            return
+        if self.path in ('/api/workspace','/api/workspace-draft'):
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=state_store.MAX_BYTES+4096:raise ValueError('Некорректный размер копии.')
+                payload=json.loads(self.rfile.read(length))
+                if self.path.endswith('-draft'):result=state_store.StateStore().save_draft(payload)
+                else:result=state_store.StateStore().save(payload['state'],payload.get('reason','Автосохранение'))
+                self.json(200,result)
+            except (ValueError,TypeError,KeyError) as error:self.json(400,{'error':str(error)})
+            except Exception:self.json(500,{'error':'Не удалось сохранить данные на компьютере. Скачайте резервную копию.'})
             return
         if self.path=='/api/app-session':
             try:

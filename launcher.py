@@ -13,6 +13,7 @@ from urllib.request import urlopen,Request
 from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer,watch_windows
 from app_updater import CURRENT_VERSION,active_update,version
 import app_windows
+import state_store
 
 VERSION = CURRENT_VERSION
 FROZEN = bool(getattr(sys, 'frozen', False))
@@ -69,6 +70,7 @@ def self_check(output):
     probe = app_directory() / f'.write-check-{os.getpid()}'
     probe.write_text('ok', encoding='utf-8')
     probe.unlink()
+    with state_store.StateStore().connect() as history_db:history_db.execute('SELECT 1').fetchone()
     result = {
         'version': VERSION,
         'frozen': FROZEN,
@@ -78,6 +80,8 @@ def self_check(output):
         'html_size': html.stat().st_size,
         'html_sha256': hashlib.sha256(html.read_bytes()).hexdigest(),
         'google_module_bundled': Handler.__module__ == 'google_server',
+        'local_history_module_bundled':state_store.StateStore.__module__=='state_store',
+        'local_history_writable':True,
     }
     Path(output).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
 
