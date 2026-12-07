@@ -11,7 +11,7 @@ from urllib.request import urlopen
 
 from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer
 
-VERSION = '1.0.1'
+VERSION = '1.1.0'
 FROZEN = bool(getattr(sys, 'frozen', False))
 RESOURCES = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))
 SOURCE_NAME = 'Поиск палет.html'

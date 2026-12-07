@@ -9,7 +9,7 @@ function normalize(value) {
 }
 const looseKey = value => normalize(value).replace(/[-_/.]/g, '');
 const palletMarker = value => String(value ?? '').trim().match(/^(?:пал{1,2}ет[а-я]*|pallet)\s*[№#:]?\s*(\d+)\b/iu);
-const isSerialHeader = value => /^(?:сери[а-я]*\s*(?:номер|номера)?(?:\s+s\s*\/\s*n)?|serial(?:\s*(?:number|no\.?|#))?|s\s*\/\s*n)\s*$/iu.test(String(value ?? '').trim());
+const isSerialHeader = value => /^(?:сери[а-я]*\s*(?:номер|номера)?(?:\s+s\s*\/\s*n)?|serial(?:\s*(?:number|no\.?|#))?|s\s*\/\s*n|с\s*\/?\s*н|sn)\s*$/iu.test(String(value ?? '').trim());
 
 function parseBase(payload) {
   const rows = payload.rows;
@@ -57,18 +57,18 @@ function parseBase(payload) {
   }
   const duplicateKeys = [...exact.values()].filter(r => r.length>1).length;
   const assigned=records.filter(r => r.pallet !== null).length;
-  return {payload,records,groups,exact,loose,placeholders,duplicateKeys,assigned};
+  return {payload,records,groups,exact,loose,fuzzyIndex:SerialMatch.buildIndex(loose),placeholders,duplicateKeys,assigned};
 }
 
 function initialBase(payload) {
-  return payload.empty===true ? {payload,records:[],groups:[],exact:new Map(),loose:new Map(),placeholders:0,duplicateKeys:0,assigned:0} : parseBase(payload);
+  return payload.empty===true ? {payload,records:[],groups:[],exact:new Map(),loose:new Map(),fuzzyIndex:SerialMatch.buildIndex(new Map()),placeholders:0,duplicateKeys:0,assigned:0} : parseBase(payload);
 }
-let base = initialBase(SEED), results = [], activeFilter='all', page=0, toastTimer;
+let base = initialBase(SEED), results = [], activeFilter='all', resultSort='recent', page=0, toastTimer;
 const PAGE_SIZE=60, STORAGE_KEY='pallet-finder-v1';
 function toast(message) { $('toast').textContent=message; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(() => $('toast').hidden=true, 4500); }
 function persist() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({payload:base.payload,results:results.map(r=>({query:r.query}))}));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({payload:base.payload,results:results.map(r=>({query:r.query})),sort:resultSort}));
     $('saveState').textContent='Сохранено в браузере';
     $('storageWarning').hidden=true;
   } catch {
@@ -85,6 +85,7 @@ function restore() {
       base=initialBase(saved.payload);
       // Recompute results against the restored workbook, never trust stale serialized matches.
       results=(saved.results || []).slice(-10000).map(r => lookup(r.query));
+      if(['recent','asc','desc'].includes(saved.sort))resultSort=saved.sort;
       $('saveState').textContent='Сохранено в браузере';
     }
     if(localStorage.getItem('pallet-theme')==='light') document.documentElement.dataset.theme='light';
@@ -93,11 +94,31 @@ function restore() {
 function lookup(query) {
   const key=normalize(query);
   if (!key || INVALID.test(query) || INVALID.test(key)) return {query, matches:[], kind:'missing', reason:'Вместо серийного номера указано пустое значение или заглушка'};
-  let matches=base.exact.get(key) || [], relaxed=false;
+  let matches=base.exact.get(key) || [], relaxed=false, fuzzy=false;
   if (!matches.length) { matches=base.loose.get(looseKey(key)) || []; relaxed=matches.length>0; }
-  const kind=!matches.length ? 'missing' : relaxed || matches.length>1 || matches.some(r => r.pallet===null) ? 'review' : 'found';
-  const reason=!matches.length ? 'Нет в выбранном листе базы' : matches.length>1 ? `Совпадений в базе: ${matches.length}` : matches[0].pallet===null ? 'Палета не указана' : relaxed ? 'Совпадение без разделителей' : 'Найден';
-  return {query, matches, relaxed, kind, reason};
+  if (!matches.length) { matches=SerialMatch.find(base.fuzzyIndex,looseKey(key));fuzzy=matches.length>0; }
+  const kind=!matches.length ? 'missing' : fuzzy || relaxed || matches.length>1 || matches.some(r => r.pallet===null) ? 'review' : 'found';
+  const reason=!matches.length ? 'Нет в выбранном листе базы' : fuzzy ? matches.length>1?`Похожих вариантов: ${matches.length}`:'Отличие в 1 символ — проверить' : matches.length>1 ? `Совпадений в базе: ${matches.length}` : matches[0].pallet===null ? 'Палета не указана' : relaxed ? 'Совпадение без разделителей' : 'Найден';
+  return {query, matches, relaxed, fuzzy, kind, reason};
+}
+function characterLabel(char) {
+  const script=/[А-ЯЁ]/u.test(char)?' (кириллица)':/[A-Z]/u.test(char)?' (латиница)':'';
+  return `«${char}»${script}`;
+}
+function differenceText(difference) {
+  const d=difference,position=d.position+1;
+  if(d.type==='extra')return `Позиция ${position}: лишний символ ${characterLabel(d.queryChar)} в запросе.`;
+  if(d.type==='missing')return `Позиция ${position}: в запросе пропущен символ ${characterLabel(d.storedChar)}.`;
+  return `Позиция ${position}: в запросе ${characterLabel(d.queryChar)}, в базе ${characterLabel(d.storedChar)}.`;
+}
+function highlightedSerial(text,position,gap=false) {
+  const marked=gap?'<span class="diff-gap" aria-label="В этом месте нет символа">∅</span>':`<mark class="diff-char">${esc(text[position])}</mark>`;
+  return esc(text.slice(0,position))+marked+esc(text.slice(position+(gap?0:1)));
+}
+function serialDifference(record,compact=false) {
+  const d=record.difference;
+  if(!d)return '';
+  return `<div class="serial-diff ${compact?'compact':''}"><div class="diff-line"><span>Запрос</span><code>${highlightedSerial(d.query,d.position,d.type==='missing')}</code></div><div class="diff-line"><span>В базе</span><code>${highlightedSerial(d.stored,d.position,d.type==='extra')}</code></div><p class="diff-description">${esc(differenceText(d))}</p>${compact?'':'<p class="diff-normalized">Сравнение без префикса SN, пробелов и разделителей. ∅ — символ отсутствует.</p>'}</div>`;
 }
 function baseUI() {
   $('baseName').textContent=base.records.length?base.payload.name:'Подключите базу для поиска';
@@ -112,33 +133,42 @@ function renderResult(result) {
   if (!result.matches.length) html+=`<h2 class="result-not-found">Товар не найден</h2><p class="result-message">Проверьте номер и актуальность базы. Поиск выполнен в листе «${esc(base.payload.sheet)}».</p>`;
   else if(result.matches.length===1) {
     const r=result.matches[0];
-    html+=`<div class="pallet-number" ${r.pallet===null?'style="font-size:32px;color:var(--warn);margin:18px 0"':''}>${r.pallet===null?'Палета не указана':`Палета ${r.pallet}`}</div><h3>${esc(r.model)}</h3><div class="result-details"><div><span>Сотрудник</span><b>${esc(r.owner)}</b></div><div><span>Столбцы</span><b>${esc(r.pair)}</b></div><div><span>Ячейка Excel</span><b>${esc(r.cell)}</b></div>${r.marker?`<div><span>Подпись палеты</span><b>${esc(r.marker)}</b></div>`:''}</div>`;
+    html+=`<div class="pallet-number ${result.fuzzy?'suggested':''}" ${r.pallet===null?'style="font-size:32px;color:var(--warn);margin:18px 0"':''}>${r.pallet===null?'Палета не указана':`${result.fuzzy?'Возможная палета':'Палета'} ${r.pallet}`}</div><h3>${esc(r.model)}</h3>${serialDifference(r)}<div class="result-details"><div><span>Сотрудник</span><b>${esc(r.owner)}</b></div><div><span>Столбцы</span><b>${esc(r.pair)}</b></div><div><span>Ячейка Excel</span><b>${esc(r.cell)}</b></div>${r.marker?`<div><span>Подпись палеты</span><b>${esc(r.marker)}</b></div>`:''}</div>`;
     if (r.pallet===null) html+='<p class="result-message">Товар есть в базе, но после него нет закрывающей подписи палеты. Уточните место на складе.</p>';
     if(result.relaxed) html+='<p class="result-message">Номер найден после удаления разделителей. Сверьте номер на товаре: '+esc(r.serial)+'</p>';
     if(r.inherited) html+=`<p class="result-message">Модель взята из предыдущей заполненной строки ${esc(r.modelCell)} в том же блоке.</p>`;
   } else {
-    html+=`<h2 style="margin-top:16px">Нужно проверить совпадения</h2><p class="result-message">Этот номер встречается в нескольких строках. Все места показаны ниже.</p><div class="match-list">${result.matches.map(r=>`<div class="match-item"><strong>${r.pallet===null?'Без палеты':`Палета ${r.pallet}`}</strong><div>${esc(r.model)}<small>${esc(r.owner)} · ${esc(r.pair)} · ${esc(r.cell)}</small></div></div>`).join('')}</div>`;
+    html+=`<h2 style="margin-top:16px">${result.fuzzy?'Похожие номера — проверьте варианты':'Нужно проверить совпадения'}</h2><p class="result-message">${result.fuzzy?'Найдены номера с отличием в один символ. Ни один вариант не выбран автоматически.':'Этот номер встречается в нескольких строках. Все места показаны ниже.'}</p><div class="match-list ${result.fuzzy?'near-list':''}">${result.matches.map(r=>`<div class="match-item"><strong>${r.pallet===null?'Без палеты':`${result.fuzzy?'Возможная палета':'Палета'} ${r.pallet}`}</strong><div>${esc(r.model)}<small>${esc(r.owner)} · ${esc(r.pair)} · ${esc(r.cell)}</small>${serialDifference(r,true)}</div></div>`).join('')}</div>`;
     if (result.relaxed) html+='<p class="result-message">Совпадения найдены после удаления разделителей. Сверьте исходные номера в результатах.</p>';
   }
   $('resultCard').innerHTML=`<div class="result-content">${html}</div>`;
 }
-function resultRows(result) {
-  const matches=result.matches.length ? result.matches : [null];
-  return matches.map((r,i)=>`<tr><td class="serial">${esc(result.query)}${r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${i===0&&matches.length>1?`<span class="dim">${matches.length} совпадения</span>`:''}</td><td>${r?.pallet?`<span class="pallet-tag">Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${r?esc(r.model):'—'}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`).join('');
+function orderedRows(list,order=resultSort) {
+  const rows=[...list].reverse().flatMap(result=>(result.matches.length?result.matches:[null]).map(record=>({result,record})));
+  return SerialMatch.sortRows(rows,order);
+}
+function resultRow({result,record:r}) {
+  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${result.matches.length>1?`<span class="dim">${result.matches.length} вариантов</span>`:''}</td><td>${Number.isFinite(r?.pallet)?`<span class="pallet-tag ${result.fuzzy?'suggested':''}">${result.fuzzy?'Возможно: ':''}Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${r?esc(r.model):'—'}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
 }
 function renderTable() {
   for (const [kind,id] of [['found','foundCount'],['review','reviewCount'],['missing','missingCount']]) $(id).textContent=format(results.filter(r=>r.kind===kind).length);
   $('allCount').textContent=$('historyCount').textContent=format(results.length);
+  $('nearCount').textContent=format(results.filter(r=>r.fuzzy).length);
   $('clearBtn').disabled=$('exportBtn').disabled=!results.length;
   const q=$('resultSearch').value.toLocaleLowerCase();
-  const filtered=results.filter(r => (activeFilter==='all'||r.kind===activeFilter) && (!q || [r.query,r.reason,...r.matches.flatMap(m=>[m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q))).reverse();
-  const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE)); page=Math.max(0,Math.min(page,pages-1));
-  $('resultsBody').innerHTML=filtered.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map(resultRows).join('');
-  $('historyEmpty').hidden=filtered.length>0;
+  const filtered=results.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
+  const rows=orderedRows(filtered);
+  const pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE)); page=Math.max(0,Math.min(page,pages-1));
+  $('resultsBody').innerHTML=rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map(resultRow).join('');
+  $('historyEmpty').hidden=rows.length>0;
   $('historyEmpty').innerHTML=results.length ? `${icon('search')}<b>Нет результатов по этому фильтру</b><span>Выберите другой фильтр или измените поиск</span>` : `${icon('scan')}<b>Готово к поиску</b><span>Отсканируйте первый товар или загрузите список серийников</span>`;
   $('prevPage').disabled=page===0; $('nextPage').disabled=page>=pages-1;
-  $('pageLabel').textContent=filtered.length?`${page+1} / ${pages}`:'';
-  $('tableSummary').textContent=results.length?`Показано запросов: ${Math.min(PAGE_SIZE, Math.max(0,filtered.length-page*PAGE_SIZE))} из ${format(filtered.length)}`:'Результаты сохраняются в этом браузере';
+  $('pageLabel').textContent=rows.length?`${page+1} / ${pages}`:'';
+  $('tableSummary').textContent=results.length?`Показано строк: ${Math.min(PAGE_SIZE, Math.max(0,rows.length-page*PAGE_SIZE))} из ${format(rows.length)} · Серийников: ${format(filtered.length)}`:'Результаты сохраняются в этом браузере';
+  $('sortSelect').value=resultSort;
+  $('palletHeading').setAttribute('aria-sort',resultSort==='asc'?'ascending':resultSort==='desc'?'descending':'none');
+  $('palletSortBtn').dataset.direction=resultSort;
+  $('palletSortBtn').setAttribute('aria-label',`Сортировать палеты ${resultSort==='asc'?'по убыванию':'по возрастанию'}`);
 }
 function search(queries, batch=false) {
   if (!base.records.length) {toast('Сначала загрузите базу Excel или подключите Google Таблицу.');return;}
@@ -252,16 +282,21 @@ function showSource() {
 // XLSX export uses uncompressed ZIP and explicit inline strings: serials never become numbers or formulas.
 function exportXlsx() {
   const xml=s=>String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-  const data=[['Запрос','Палета','Товар / модель','Сотрудник','Столбцы','Ячейка Excel','Результат','Номер в базе','Лист','Подпись палеты','Модель из ячейки']];
-  for(const result of results)for(const r of result.matches.length?result.matches:[null])data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',result.reason,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'']);
-  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="12" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="11" width="25" customWidth="1"/></cols><sheetData>${data.map((row,i)=>`<row r="${i+1}">${row.map((v,c)=>`<c r="${columnName(c)}${i+1}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:K${data.length}"/></worksheet>`;
+  const outputRows=orderedRows(results);
+  const data=[['Запрос','Палета','Товар / модель','Сотрудник','Столбцы','Ячейка Excel','Результат','Номер в базе','Лист','Подпись палеты','Модель из ячейки','Расхождение без SN, пробелов и разделителей','Позиция расхождения']];
+  for(const {result,record:r} of outputRows)data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',result.reason,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'',r?.difference?differenceText(r.difference):'',r?.difference?r.difference.position+1:'']);
+  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="12" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="11" width="25" customWidth="1"/><col min="12" max="12" width="76" customWidth="1"/><col min="13" max="13" width="22" customWidth="1"/></cols><sheetData>${data.map((row,i)=>`<row r="${i+1}">${row.map((v,c)=>`<c r="${columnName(c)}${i+1}" s="${i===0?2:outputRows[i-1].result.fuzzy?1:0}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:M${data.length}"/></worksheet>`;
+  const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const files={
     '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml':'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Результаты поиска" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/_rels/workbook.xml.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-    'xl/worksheets/sheet1.xml':sheet
+    'xl/worksheets/sheet1.xml':sheet,
+    'xl/styles.xml':styles
   };
+  files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+  files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
   const blob=zipStored(files);
   download(blob,`Палеты — результаты ${new Date().toLocaleDateString('ru-RU')}.xlsx`);
 }
@@ -301,11 +336,14 @@ $('confirmImport').onclick=()=>{
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('importDialog').addEventListener('close',()=>{importing=null;previewRevision++;});
 $('helpBtn').onclick=()=>$('helpDialog').showModal();$('sourceBtn').onclick=showSource;
-$('restoreBtn').textContent='Сбросить базу';
-$('restoreBtn').onclick=()=>{if(confirm('Сбросить подключённую базу и результаты? После этого можно подключить другую таблицу.')){setBase(initialBase(SEED));$('sourceDialog').close();toast('База сброшена. Подключите Excel или Google Таблицу.');}};
+$('restoreBtn').textContent=SEED.empty?'Сбросить базу':'Исходная база';
+$('restoreBtn').onclick=()=>{if(confirm(SEED.empty?'Сбросить подключённую базу и результаты? После этого можно подключить другую таблицу.':'Вернуть исходную базу? Результаты поиска будут очищены.')){setBase(initialBase(SEED));$('sourceDialog').close();toast(SEED.empty?'База сброшена. Подключите Excel или Google Таблицу.':'Исходная база восстановлена.');}};
 $('clearBtn').onclick=()=>{if(confirm('Очистить результаты поиска? База палет сохранится.')){results=[];page=0;renderTable();persist();$('resultCard').innerHTML='<div class="result-empty"><div class="target-icon">'+icon('scan')+'</div><h2>Готово к следующему поиску</h2><p>Отсканируйте товар или загрузите список серийников.</p></div>';}};
 $('exportBtn').onclick=exportXlsx;
 $('theme').onclick=()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('pallet-theme',light?'light':'dark');}catch{}};
 document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{activeFilter=b.dataset.filter;page=0;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTable();});
 $('resultSearch').addEventListener('input',()=>{page=0;renderTable();});$('prevPage').onclick=()=>{page--;renderTable();};$('nextPage').onclick=()=>{page++;renderTable();};
+function setResultSort(order) {resultSort=order;page=0;renderTable();persist();}
+$('sortSelect').onchange=()=>setResultSort($('sortSelect').value);
+$('palletSortBtn').onclick=()=>setResultSort(resultSort==='asc'?'desc':'asc');
 restore();baseUI();renderTable();

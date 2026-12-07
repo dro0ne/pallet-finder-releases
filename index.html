@@ -37,8 +37,8 @@
   </section>
   <section class="history card">
     <div class="section-heading"><div><h2>Результаты поиска <span id="historyCount" class="count">0</span></h2><p>Каждый серийник с его местом хранения</p></div><div class="actions"><button id="clearBtn" class="text-btn" disabled>Очистить</button><button id="exportBtn" class="button" disabled><svg><use href="#download"/></svg>Скачать Excel</button></div></div>
-    <div class="results-toolbar"><div class="filters" role="group" aria-label="Фильтр результатов"><button class="filter active" data-filter="all">Все <b id="allCount">0</b></button><button class="filter" data-filter="found">Найдены <b id="foundCount">0</b></button><button class="filter" data-filter="review">Проверить <b id="reviewCount">0</b></button><button class="filter" data-filter="missing">Не найдены <b id="missingCount">0</b></button></div><input id="resultSearch" class="table-search" aria-label="Поиск в результатах" placeholder="Поиск в результатах"></div>
-    <div class="table-wrap"><table><thead><tr><th>Серийный номер</th><th>Палета</th><th>Товар / модель</th><th>Сотрудник</th><th>Ячейка Excel</th><th>Результат</th></tr></thead><tbody id="resultsBody"></tbody></table><div id="historyEmpty" class="table-empty"><svg><use href="#scan"/></svg><b>Готово к поиску</b><span>Отсканируйте первый товар или загрузите список серийников</span></div></div>
+    <div class="results-toolbar"><div class="filters" role="group" aria-label="Фильтр результатов"><button class="filter active" data-filter="all">Все <b id="allCount">0</b></button><button class="filter" data-filter="found">Найдены <b id="foundCount">0</b></button><button class="filter" data-filter="similar">Похожие <b id="nearCount">0</b></button><button class="filter" data-filter="review">Проверить <b id="reviewCount">0</b></button><button class="filter" data-filter="missing">Не найдены <b id="missingCount">0</b></button></div><div class="results-tools"><select id="sortSelect" class="sort-select" aria-label="Порядок результатов"><option value="recent">Сначала последние</option><option value="asc">Палеты: по возрастанию</option><option value="desc">Палеты: по убыванию</option></select><input id="resultSearch" class="table-search" aria-label="Поиск в результатах" placeholder="Поиск в результатах"></div></div>
+    <div class="table-wrap"><table><thead><tr><th>Серийный номер</th><th id="palletHeading" aria-sort="none"><button id="palletSortBtn" class="sort-heading" type="button">Палета <svg viewBox="0 0 16 16" aria-hidden="true"><path class="sort-up" d="m4 6 4-4 4 4"/><path class="sort-down" d="m4 10 4 4 4-4"/></svg></button></th><th>Товар / модель</th><th>Сотрудник</th><th>Ячейка Excel</th><th>Результат</th></tr></thead><tbody id="resultsBody"></tbody></table><div id="historyEmpty" class="table-empty"><svg><use href="#scan"/></svg><b>Готово к поиску</b><span>Отсканируйте первый товар или загрузите список серийников</span></div></div>
     <div class="table-footer"><span id="tableSummary">Результаты сохраняются в этом браузере</span><div><button id="prevPage" class="text-btn" disabled>Назад</button><span id="pageLabel"></span><button id="nextPage" class="text-btn" disabled>Далее</button></div></div>
   </section>
   <footer><span>Поиск по листу «Скан товаров для опалечивания»</span><span id="privacyNote">Ваши файлы остаются на этом компьютере</span></footer>
@@ -51,6 +51,7 @@
 <div id="toast" class="toast" role="status" hidden></div>
 <script>const SEED = /* SEED_DATA */;</script>
 <script>/* XLSX_JS */</script>
+<script>/* MATCH_JS */</script>
 <script>/* APP_JS */</script>
 <script>/* GOOGLE_JS */</script>
 </body>

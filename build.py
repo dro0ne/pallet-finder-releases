@@ -21,7 +21,7 @@ def build(source=None):
         workbook.close()
         payload = {'name': source.name, 'sheet': sheet.title, 'rows': rows}
     html = (ROOT / 'index.html').read_text(encoding='utf-8')
-    for placeholder, filename in [('APP_CSS', 'styles.css'), ('XLSX_JS', 'xlsx.js'), ('APP_JS', 'app.js'), ('GOOGLE_JS', 'google.js')]:
+    for placeholder, filename in [('APP_CSS', 'styles.css'), ('XLSX_JS', 'xlsx.js'), ('MATCH_JS', 'matching.js'), ('APP_JS', 'app.js'), ('GOOGLE_JS', 'google.js')]:
         html = html.replace('/* ' + placeholder + ' */', (ROOT / filename).read_text(encoding='utf-8'))
     html = html.replace('/* SEED_DATA */', json.dumps(payload, ensure_ascii=False).replace('<', '\\u003c'))
     output = ROOT / 'Поиск палет.html'
