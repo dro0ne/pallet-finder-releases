@@ -24,7 +24,7 @@ window.AppUpdates=(()=>{
     try{
       const response=await fetch(API+'/api/app-update/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',signal:AbortSignal.timeout(120000)}),data=await response.json();
       if(!response.ok)throw Error(data.error||'Не удалось установить обновление.');
-      $('updateDescription').textContent='Обновление загружено. Открывается новая версия приложения…';
+      $('updateDescription').textContent='Данные сохранены. Закрываем текущее окно и перезапускаем приложение…';
     }catch(e){busy=false;$('updateError').textContent=e.message;render();}
   };
   try{$('autoUpdateCheck').checked=localStorage.getItem(PREF)!=='off';}catch{}

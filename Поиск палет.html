@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="app-version" content="2.1.1">
+<meta name="app-version" content="2.1.2">
 <title>Поиск палет · Склад</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23122030'/%3E%3Cpath d='M10 15l14-7 14 7v17l-14 8-14-8zM10 15l14 8 14-8M24 23v17' fill='none' stroke='%237ce0b8' stroke-width='3'/%3E%3C/svg%3E">
 <style>:root{color-scheme:dark;--bg:#0a111b;--panel:#111d2b;--panel2:#142232;--field:#0b1521;--ink:#eef3fa;--muted:#97a9be;--border:#263548;--accent:#7ce0b8;--accent-ink:#082b20;--blue:#8ebeff;--warn:#ffd28a;--red:#ff9ba5;--shadow:0 12px 35px #00000014}
@@ -126,7 +126,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 <dialog id="sourceDialog"><div class="dialog-head"><h2>Проверка базы</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body" id="sourceDetails"></div><div class="dialog-foot"><button id="restoreBtn" class="button">Вернуть исходную базу</button><button class="primary" data-close>Понятно</button></div></dialog>
 <dialog id="googleDialog"><div class="dialog-head"><h2>Подключить Google Таблицу</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><form id="googleLinkForm"><label for="googleLink">Ссылка на таблицу</label><input id="googleLink" type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"><p class="google-hint">В Google Таблице откройте «Настройки доступа» и проверьте доступ «Все, у кого есть ссылка → Читатель». Приложение только читает данные.</p><button class="button" id="loadGoogle" type="submit">Загрузить листы</button></form><div id="googleSheetWrap" hidden><label for="googleSheet">Лист с палетами</label><select id="googleSheet"></select><div id="googlePreview" class="import-preview"></div><label class="checkbox google-auto"><input id="googleAuto" type="checkbox" checked>Проверять изменения каждую минуту, пока приложение открыто</label><p class="google-hint">При подключении новой таблицы журнал поиска очистится. При обновлении этой базы результаты пересчитываются автоматически.</p></div><p id="googleError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button class="button" data-close>Отмена</button><button id="connectGoogle" class="primary" disabled>Подключить</button></div></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
-<dialog id="updateDialog"><div class="dialog-head"><h2>Обновление приложения</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><div class="source-stat">Установленная версия: <b id="updateCurrent">2.1.1</b></div><div class="source-stat">Последний релиз: <b id="updateLatest">—</b></div><p id="updateDescription" class="google-hint"></p><label class="checkbox"><input id="autoUpdateCheck" type="checkbox" checked>Автоматически проверять новые версии</label><p class="google-hint">Проверка выполняется при запуске и затем раз в час, пока приложение открыто. Установка запускается кнопкой ниже.</p><p id="updateError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button id="checkUpdate" class="button">Проверить</button><button id="installUpdate" class="primary" hidden>Обновить и перезапустить</button></div></dialog>
+<dialog id="updateDialog"><div class="dialog-head"><h2>Обновление приложения</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><div class="source-stat">Установленная версия: <b id="updateCurrent">2.1.2</b></div><div class="source-stat">Последний релиз: <b id="updateLatest">—</b></div><p id="updateDescription" class="google-hint"></p><label class="checkbox"><input id="autoUpdateCheck" type="checkbox" checked>Автоматически проверять новые версии</label><p class="google-hint">Проверка выполняется при запуске и затем раз в час, пока приложение открыто. Установка запускается кнопкой ниже.</p><p id="updateError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button id="checkUpdate" class="button">Проверить</button><button id="installUpdate" class="primary" hidden>Обновить и перезапустить</button></div></dialog>
 <script>const SEED = {"name": "База не подключена", "sheet": "Скан товаров для опалечивания", "rows": {}, "empty": true};</script>
 <script>/* Minimal OOXML reader. Everything stays on this computer; no external libraries. */
 const Excel = (() => {
@@ -522,7 +522,7 @@ function renderIncomingUI() {
 function setIncomingSource(next,{refresh=false}={}) {
   const checked=refresh&&!!incoming?.checked;
   incoming={...next,entries:next.entries.map(Reconcile.clean),checked};
-  if(!refresh)results=[];
+  if(!refresh){results=[];resetResultFilters();$('batchInput').value='';$('batchCount').textContent='0 номеров';}
   renderIncomingUI();if(!refresh)showWorkflowStep(2);
   if(checked&&base.records.length)runIncoming({silent:true});else{renderTable();persist();}
 }
@@ -533,12 +533,12 @@ function runIncoming({silent=false}={}) {
   const manual=compactManualResults(results).filter(r=>r.origin!=='incoming'&&!incomingKeys.has(normalize(r.query))).map(r=>lookup(r.query,null,'manual'));
   if(manual.length+incoming.entries.length>10000){toast('Скачайте результаты и очистите журнал: всего допускается 10 000 запросов.');return false;}
   const added=incoming.entries.map(row=>lookup(row.query,row,'incoming'));
-  results=[...manual,...added];incoming.checked=true;page=0;activeFilter='all';
-  document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
+  results=[...manual,...added];incoming.checked=true;page=0;
+  if(!silent)resetResultFilters();
   renderTable();persist();
   const found=added.filter(r=>r.kind==='found').length,near=added.filter(r=>r.fuzzy).length,missing=added.filter(r=>r.kind==='missing').length;
   $('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">СВЕРКА СЕРИЙНИКОВ И МАГАЗИНОВ</div><div class="pallet-number" style="font-size:44px;margin-top:18px">${format(added.length)} строк</div><h3>${esc(incoming.name)}</h3><div class="result-details"><div><span>Точно найдены</span><b>${format(found)}</b></div><div><span>Похожие номера</span><b>${format(near)}</b></div><div><span>Не найдены</span><b>${format(missing)}</b></div></div><p class="result-message">SAP, сеть или направление и комментарий сохранены отдельно для каждой строки. Полный текст магазина и места показан в «Комментарий».</p></div>`;
-  if(!silent)toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);return true;
+  if(!silent){toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);showEquipmentResults();}return true;
 }
 function inputDetails(input) {
   if(!input)return '';
@@ -637,6 +637,13 @@ function compactManualResults(list) {
     seen.add(key);return true;
   }).reverse();
 }
+function resetResultFilters() {
+  activeFilter='all';page=0;$('resultSearch').value='';
+  document.querySelectorAll('.filter').forEach(button=>button.classList.toggle('active',button.dataset.filter==='all'));
+}
+function showEquipmentResults() {
+  document.querySelector('.history').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
 function search(queries, batch=false) {
   if (!base.records.length) {toast('Сначала загрузите базу Excel или подключите Google Таблицу.');return;}
   if (!queries.length) {toast('Введите серийный номер');return;}
@@ -646,12 +653,12 @@ function search(queries, batch=false) {
   const retained=compactManualResults(results).filter(r=>r.origin==='incoming'||!keys.has(normalize(r.query)));
   const added=checked.filter(r=>!imported.has(normalize(r.query)));
   if (retained.length+added.length>10000) {toast('В журнале помещается 10 000 запросов. Скачайте результаты и очистите журнал.');return;}
-  results=[...retained,...added];page=0;renderTable();persist();
+  results=[...retained,...added];resetResultFilters();renderTable();persist();
   if (!batch) renderResult(checked[0]);
   else {
     const counts={found:0,review:0,missing:0}; checked.forEach(r=>counts[r.kind]++);
     $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Готово</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(checked.length)} номеров</div><h3>Список обработан</h3><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div><p class="result-message">${new Set(queries.map(normalize)).size<queries.length?'Повторяющиеся номера в ручном списке объединены. ':''}Повторная проверка обновляет результаты без добавления копий. Места хранения показаны в таблице ниже. Скачайте Excel, чтобы передать список коллегам.</p></div>`;
-    toast(`Обработано номеров: ${format(checked.length)}`);
+    toast(`Обработано номеров: ${format(checked.length)}`);showEquipmentResults();
   }
 }
 // Text parser preserves quoted fields, delimiters inside quotes and Windows line endings.
@@ -820,7 +827,7 @@ function switchTab(batch) {
 $('singleTab').onclick=()=>switchTab(false);$('batchTab').onclick=()=>switchTab(true);
 document.querySelector('.tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const batch=e.key==='Home'?false:e.key==='End'?true:$('batchPanel').hidden;switchTab(batch);$(batch?'batchTab':'singleTab').focus();}});
 $('batchInput').addEventListener('input',()=>{$('batchCount').textContent=`${format(batchQueries().length)} номеров`;});
-$('batchSearch').onclick=()=>search(batchQueries(),true);
+$('batchSearch').onclick=()=>{const queries=batchQueries();if(!queries.length&&incoming?.entries.length)runIncoming();else search(queries,true);};
 $('baseBtn').onclick=()=>$('baseFile').click();$('serialFileBtn').onclick=()=>$('serialFile').click();$('manualFileBtn').onclick=()=>$('serialFile').click();
 $('baseFile').onchange=async e=>{await importFile(e.target.files[0],'base');e.target.value='';};
 $('serialFile').onchange=async e=>{await importFile(e.target.files[0],'serials');e.target.value='';};
@@ -1106,7 +1113,7 @@ window.IncomingOnline=(()=>{
     try{
       const response=await fetch(API+'/api/app-update/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',credentials:'omit',signal:AbortSignal.timeout(120000)}),data=await response.json();
       if(!response.ok)throw Error(data.error||'Не удалось установить обновление.');
-      $('updateDescription').textContent='Обновление загружено. Открывается новая версия приложения…';
+      $('updateDescription').textContent='Данные сохранены. Закрываем текущее окно и перезапускаем приложение…';
     }catch(e){busy=false;$('updateError').textContent=e.message;render();}
   };
   try{$('autoUpdateCheck').checked=localStorage.getItem(PREF)!=='off';}catch{}

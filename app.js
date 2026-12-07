@@ -149,7 +149,7 @@ function renderIncomingUI() {
 function setIncomingSource(next,{refresh=false}={}) {
   const checked=refresh&&!!incoming?.checked;
   incoming={...next,entries:next.entries.map(Reconcile.clean),checked};
-  if(!refresh)results=[];
+  if(!refresh){results=[];resetResultFilters();$('batchInput').value='';$('batchCount').textContent='0 номеров';}
   renderIncomingUI();if(!refresh)showWorkflowStep(2);
   if(checked&&base.records.length)runIncoming({silent:true});else{renderTable();persist();}
 }
@@ -160,12 +160,12 @@ function runIncoming({silent=false}={}) {
   const manual=compactManualResults(results).filter(r=>r.origin!=='incoming'&&!incomingKeys.has(normalize(r.query))).map(r=>lookup(r.query,null,'manual'));
   if(manual.length+incoming.entries.length>10000){toast('Скачайте результаты и очистите журнал: всего допускается 10 000 запросов.');return false;}
   const added=incoming.entries.map(row=>lookup(row.query,row,'incoming'));
-  results=[...manual,...added];incoming.checked=true;page=0;activeFilter='all';
-  document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
+  results=[...manual,...added];incoming.checked=true;page=0;
+  if(!silent)resetResultFilters();
   renderTable();persist();
   const found=added.filter(r=>r.kind==='found').length,near=added.filter(r=>r.fuzzy).length,missing=added.filter(r=>r.kind==='missing').length;
   $('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">СВЕРКА СЕРИЙНИКОВ И МАГАЗИНОВ</div><div class="pallet-number" style="font-size:44px;margin-top:18px">${format(added.length)} строк</div><h3>${esc(incoming.name)}</h3><div class="result-details"><div><span>Точно найдены</span><b>${format(found)}</b></div><div><span>Похожие номера</span><b>${format(near)}</b></div><div><span>Не найдены</span><b>${format(missing)}</b></div></div><p class="result-message">SAP, сеть или направление и комментарий сохранены отдельно для каждой строки. Полный текст магазина и места показан в «Комментарий».</p></div>`;
-  if(!silent)toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);return true;
+  if(!silent){toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);showEquipmentResults();}return true;
 }
 function inputDetails(input) {
   if(!input)return '';
@@ -264,6 +264,13 @@ function compactManualResults(list) {
     seen.add(key);return true;
   }).reverse();
 }
+function resetResultFilters() {
+  activeFilter='all';page=0;$('resultSearch').value='';
+  document.querySelectorAll('.filter').forEach(button=>button.classList.toggle('active',button.dataset.filter==='all'));
+}
+function showEquipmentResults() {
+  document.querySelector('.history').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
 function search(queries, batch=false) {
   if (!base.records.length) {toast('Сначала загрузите базу Excel или подключите Google Таблицу.');return;}
   if (!queries.length) {toast('Введите серийный номер');return;}
@@ -273,12 +280,12 @@ function search(queries, batch=false) {
   const retained=compactManualResults(results).filter(r=>r.origin==='incoming'||!keys.has(normalize(r.query)));
   const added=checked.filter(r=>!imported.has(normalize(r.query)));
   if (retained.length+added.length>10000) {toast('В журнале помещается 10 000 запросов. Скачайте результаты и очистите журнал.');return;}
-  results=[...retained,...added];page=0;renderTable();persist();
+  results=[...retained,...added];resetResultFilters();renderTable();persist();
   if (!batch) renderResult(checked[0]);
   else {
     const counts={found:0,review:0,missing:0}; checked.forEach(r=>counts[r.kind]++);
     $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Готово</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(checked.length)} номеров</div><h3>Список обработан</h3><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div><p class="result-message">${new Set(queries.map(normalize)).size<queries.length?'Повторяющиеся номера в ручном списке объединены. ':''}Повторная проверка обновляет результаты без добавления копий. Места хранения показаны в таблице ниже. Скачайте Excel, чтобы передать список коллегам.</p></div>`;
-    toast(`Обработано номеров: ${format(checked.length)}`);
+    toast(`Обработано номеров: ${format(checked.length)}`);showEquipmentResults();
   }
 }
 // Text parser preserves quoted fields, delimiters inside quotes and Windows line endings.
@@ -447,7 +454,7 @@ function switchTab(batch) {
 $('singleTab').onclick=()=>switchTab(false);$('batchTab').onclick=()=>switchTab(true);
 document.querySelector('.tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const batch=e.key==='Home'?false:e.key==='End'?true:$('batchPanel').hidden;switchTab(batch);$(batch?'batchTab':'singleTab').focus();}});
 $('batchInput').addEventListener('input',()=>{$('batchCount').textContent=`${format(batchQueries().length)} номеров`;});
-$('batchSearch').onclick=()=>search(batchQueries(),true);
+$('batchSearch').onclick=()=>{const queries=batchQueries();if(!queries.length&&incoming?.entries.length)runIncoming();else search(queries,true);};
 $('baseBtn').onclick=()=>$('baseFile').click();$('serialFileBtn').onclick=()=>$('serialFile').click();$('manualFileBtn').onclick=()=>$('serialFile').click();
 $('baseFile').onchange=async e=>{await importFile(e.target.files[0],'base');e.target.value='';};
 $('serialFile').onchange=async e=>{await importFile(e.target.files[0],'serials');e.target.value='';};

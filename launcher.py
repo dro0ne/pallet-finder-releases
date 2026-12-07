@@ -12,6 +12,7 @@ from urllib.request import urlopen,Request
 
 from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer,watch_windows
 from app_updater import CURRENT_VERSION,active_update,version
+import app_windows
 
 VERSION = CURRENT_VERSION
 FROZEN = bool(getattr(sys, 'frozen', False))
@@ -94,6 +95,7 @@ def main():
         if handle:
             try:kernel.WaitForSingleObject(handle,25000)
             finally:kernel.CloseHandle(handle)
+        app_windows.close()
     if FROZEN:
         update=active_update(VERSION)
         if update:
@@ -102,18 +104,21 @@ def main():
     if server_ready():
         with urlopen(f'http://{HOST}:{PORT}/health',timeout=2) as response:state=json.load(response)
         if version(state.get('version','0.0.0'))>=version(VERSION):
+            if app_windows.activate(timeout=2):return
             existing=app_directory()/SOURCE_NAME
             open_window(existing if existing.exists() else prepare_html());return
         with urlopen(Request(f'http://{HOST}:{PORT}/api/app-close',data=b'{}',headers={'Content-Type':'application/json'}),timeout=2):pass
         for _ in range(40):
             if not server_ready():break
             time.sleep(.2)
+    # The old EXE can exit while its Edge window stays open. Close that window first.
+    app_windows.close()
     html = prepare_html()
     try:
         server = ThreadingHTTPServer((HOST, PORT), Handler)
     except OSError:
         if server_ready():
-            open_window(html)
+            if not app_windows.activate(timeout=3):open_window(html)
             return
         raise RuntimeError('Не удалось запустить подключение Google-таблиц: порт 8875 занят другим приложением.') from None
     server.daemon_threads = True
