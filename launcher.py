@@ -1,0 +1,107 @@
+"""Portable Windows entry point. All writable files stay in the user's profile."""
+import ctypes
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import webbrowser
+from pathlib import Path
+from urllib.request import urlopen
+
+from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer
+
+VERSION = '1.0.1'
+FROZEN = bool(getattr(sys, 'frozen', False))
+RESOURCES = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))
+SOURCE_NAME = 'Поиск палет.html'
+
+
+def app_directory():
+    if not FROZEN:
+        return Path(__file__).parent
+    # Never write alongside the EXE, in Program Files, or in a machine-wide profile.
+    return Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local') / 'PalletFinder'
+
+
+def prepare_html():
+    source = RESOURCES / SOURCE_NAME
+    destination = app_directory() / SOURCE_NAME
+    if source.resolve() == destination.resolve():
+        return source
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    data = source.read_bytes()
+    if not destination.exists() or hashlib.sha256(destination.read_bytes()).digest() != hashlib.sha256(data).digest():
+        temporary = destination.with_name(destination.name + f'.{os.getpid()}.tmp')
+        temporary.write_bytes(data)
+        os.replace(temporary, destination)
+    return destination
+
+
+def server_ready():
+    try:
+        with urlopen(f'http://{HOST}:{PORT}/health', timeout=1) as response:
+            return json.load(response).get('app') == APP_ID
+    except Exception:
+        return False
+
+
+def open_window(html):
+    browsers = [
+        Path(os.environ.get('PROGRAMFILES(X86)', r'C:\Program Files (x86)')) / 'Microsoft/Edge/Application/msedge.exe',
+        Path(os.environ.get('PROGRAMFILES', r'C:\Program Files')) / 'Microsoft/Edge/Application/msedge.exe',
+        Path(os.environ.get('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))) / 'Microsoft/Edge/Application/msedge.exe',
+        Path(os.environ.get('PROGRAMFILES', r'C:\Program Files')) / 'Google/Chrome/Application/chrome.exe',
+    ]
+    for browser in browsers:
+        if browser.exists():
+            subprocess.Popen([str(browser), '--app=' + html.as_uri()], cwd=html.parent)
+            return
+    webbrowser.open(html.as_uri())
+
+
+def self_check(output):
+    html = prepare_html()
+    # This runs inside the final EXE, and reports the real token used by that process.
+    probe = app_directory() / f'.write-check-{os.getpid()}'
+    probe.write_text('ok', encoding='utf-8')
+    probe.unlink()
+    result = {
+        'version': VERSION,
+        'frozen': FROZEN,
+        'elevated': bool(ctypes.windll.shell32.IsUserAnAdmin()),
+        'profile_writable': True,
+        'html': str(html),
+        'html_size': html.stat().st_size,
+        'html_sha256': hashlib.sha256(html.read_bytes()).hexdigest(),
+        'google_module_bundled': Handler.__module__ == 'google_server',
+    }
+    Path(output).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == '--self-check':
+        self_check(sys.argv[2])
+        return
+    html = prepare_html()
+    if server_ready():
+        open_window(html)
+        return
+    try:
+        server = ThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError:
+        if server_ready():
+            open_window(html)
+            return
+        raise RuntimeError('Не удалось запустить подключение Google-таблиц: порт 8874 занят другим приложением.') from None
+    server.daemon_threads = True
+    open_window(html)
+    # Keep one GUI process alive for the local bridge. No child Python or installation.
+    server.serve_forever()
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        ctypes.windll.user32.MessageBoxW(0, str(error), 'Поиск палет', 0x10)

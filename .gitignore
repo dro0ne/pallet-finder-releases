@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+build/
+dist/
+release/
+*.log
+*.tmp
+.venv/
+preview-*.png
+scroll-preview.png
+verified-export.xlsx
+*-verification.json
+verification.json
+exe-check*.json
+release-notes.txt
+*.zip
+*.exe
+/verify.py
+/verify_google.py
+/Установка ярлыка.ps1
