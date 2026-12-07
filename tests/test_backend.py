@@ -15,6 +15,10 @@ import app_updater as updater
 import google_rows
 import google_server as server
 
+_major,_minor,_patch=map(int,updater.CURRENT_VERSION.split('.'))
+NEXT_VERSION=f'{_major}.{_minor}.{_patch+1}'
+LATER_VERSION=f'{_major}.{_minor}.{_patch+2}'
+
 
 def workbook():
     out=io.BytesIO()
@@ -46,16 +50,16 @@ class BackendTests(unittest.TestCase):
 
     def test_update_is_verified_and_older_launcher_finds_newer_binary(self):
         data=b'MZ-test-only';digest=hashlib.sha256(data).hexdigest()
-        info={'available':True,'latestVersion':'2.1.1','url':'https://github.com/'+updater.REPO+'/releases/download/v2.1.1/PalletFinder.exe','sha256':digest}
+        info={'available':True,'latestVersion':NEXT_VERSION,'url':f'https://github.com/{updater.REPO}/releases/download/v{NEXT_VERSION}/PalletFinder.exe','sha256':digest}
         with tempfile.TemporaryDirectory() as temp,patch.object(updater,'directory',return_value=Path(temp)),patch.object(updater,'urlopen',side_effect=lambda *_args,**_kwargs:io.BytesIO(data)):
             target=updater.stage(info);self.assertEqual(target.read_bytes(),data)
             self.assertEqual(updater.active_update('2.0.0'),target)
-            self.assertIsNone(updater.active_update('2.1.1'))
-            with self.assertRaises(ValueError):updater.stage({**info,'latestVersion':'2.1.2','url':'https://github.com/'+updater.REPO+'/releases/download/v2.1.2/PalletFinder.exe','sha256':'0'*64})
+            self.assertIsNone(updater.active_update(NEXT_VERSION))
+            with self.assertRaises(ValueError):updater.stage({**info,'latestVersion':LATER_VERSION,'url':f'https://github.com/{updater.REPO}/releases/download/v{LATER_VERSION}/PalletFinder.exe','sha256':'0'*64})
             target.write_bytes(b'changed');self.assertIsNone(updater.active_update('2.0.0'))
 
     def test_latest_release_and_restart_use_public_repo_and_fresh_process(self):
-        data={'tag_name':'v2.1.1','html_url':'https://github.com/'+updater.REPO+'/releases/tag/v2.1.1','assets':[{'name':'PalletFinder.exe','browser_download_url':'https://github.com/'+updater.REPO+'/releases/download/v2.1.1/PalletFinder.exe','digest':'sha256:'+'1'*64,'size':20}]}
+        data={'tag_name':'v'+NEXT_VERSION,'html_url':f'https://github.com/{updater.REPO}/releases/tag/v{NEXT_VERSION}','assets':[{'name':'PalletFinder.exe','browser_download_url':f'https://github.com/{updater.REPO}/releases/download/v{NEXT_VERSION}/PalletFinder.exe','digest':'sha256:'+'1'*64,'size':20}]}
         with patch.object(updater,'urlopen',return_value=io.BytesIO(json.dumps(data).encode())):
             self.assertTrue(updater.latest(force=True)['available'])
         with patch.object(updater.subprocess,'Popen') as launch:

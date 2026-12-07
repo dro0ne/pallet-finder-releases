@@ -87,7 +87,7 @@ function restore() {
       base=initialBase(saved.payload);
       if(saved.incoming?.entries?.length<=10000)incoming={...saved.incoming,entries:saved.incoming.entries.map(Reconcile.clean)};
       // Recompute results against the restored workbook, never trust stale serialized matches.
-      results=(saved.results || []).slice(-10000).map(r => lookup(r.query,r.input,r.origin));
+      results=compactManualResults((saved.results || []).slice(-10000).map(r => lookup(r.query,r.input,r.origin)));
       if(['recent','asc','desc'].includes(saved.sort))resultSort=saved.sort;
       if(typeof saved.manualText==='string')$('batchInput').value=saved.manualText;
       $('saveState').textContent='Сохранено в браузере';
@@ -156,7 +156,8 @@ function setIncomingSource(next,{refresh=false}={}) {
 function runIncoming({silent=false}={}) {
   if(!base.records.length){toast('На первом шаге подключите базу палет.');return false;}
   if(!incoming?.entries.length){toast('Загрузите список для сверки на втором шаге.');return false;}
-  const manual=results.filter(r=>r.origin!=='incoming').map(r=>lookup(r.query,null,'manual'));
+  const incomingKeys=new Set(incoming.entries.map(r=>normalize(r.query)));
+  const manual=compactManualResults(results).filter(r=>r.origin!=='incoming'&&!incomingKeys.has(normalize(r.query))).map(r=>lookup(r.query,null,'manual'));
   if(manual.length+incoming.entries.length>10000){toast('Скачайте результаты и очистите журнал: всего допускается 10 000 запросов.');return false;}
   const added=incoming.entries.map(row=>lookup(row.query,row,'incoming'));
   results=[...manual,...added];incoming.checked=true;page=0;activeFilter='all';
@@ -254,17 +255,30 @@ function renderTable() {
   $('palletSortBtn').dataset.direction=resultSort;
   $('palletSortBtn').setAttribute('aria-label',`Сортировать палеты ${resultSort==='asc'?'по убыванию':'по возрастанию'}`);
 }
+function compactManualResults(list) {
+  const imported=new Set(list.filter(r=>r.origin==='incoming').map(r=>normalize(r.query))),seen=new Set();
+  return [...list].reverse().filter(result=>{
+    if(result.origin==='incoming')return true;
+    const key=normalize(result.query);
+    if(imported.has(key)||seen.has(key))return false;
+    seen.add(key);return true;
+  }).reverse();
+}
 function search(queries, batch=false) {
   if (!base.records.length) {toast('Сначала загрузите базу Excel или подключите Google Таблицу.');return;}
   if (!queries.length) {toast('Введите серийный номер');return;}
-  if (results.length+queries.length>10000) {toast('В журнале помещается 10 000 запросов. Скачайте результаты и очистите журнал.');return;}
-  const added=queries.map(query=>lookup(query));
-  results.push(...added); page=0; renderTable(); persist();
-  if (!batch) renderResult(added[0]);
+  const unique=new Map();for(const query of queries){const key=normalize(query);if(!unique.has(key))unique.set(key,query);}
+  const checked=[...unique.values()].map(query=>lookup(query)),keys=new Set(unique.keys());
+  const imported=new Set(results.filter(r=>r.origin==='incoming').map(r=>normalize(r.query)));
+  const retained=compactManualResults(results).filter(r=>r.origin==='incoming'||!keys.has(normalize(r.query)));
+  const added=checked.filter(r=>!imported.has(normalize(r.query)));
+  if (retained.length+added.length>10000) {toast('В журнале помещается 10 000 запросов. Скачайте результаты и очистите журнал.');return;}
+  results=[...retained,...added];page=0;renderTable();persist();
+  if (!batch) renderResult(checked[0]);
   else {
-    const counts={found:0,review:0,missing:0}; added.forEach(r=>counts[r.kind]++);
-    $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Готово</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(added.length)} номеров</div><h3>Список обработан</h3><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div><p class="result-message">${new Set(queries.map(normalize)).size<queries.length?'В списке есть повторы. Каждый входной номер сохранён отдельным запросом. ':''}Места хранения показаны в таблице ниже. Скачайте Excel, чтобы передать список коллегам.</p></div>`;
-    toast(`Обработано номеров: ${format(added.length)}`);
+    const counts={found:0,review:0,missing:0}; checked.forEach(r=>counts[r.kind]++);
+    $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Готово</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(checked.length)} номеров</div><h3>Список обработан</h3><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div><p class="result-message">${new Set(queries.map(normalize)).size<queries.length?'Повторяющиеся номера в ручном списке объединены. ':''}Повторная проверка обновляет результаты без добавления копий. Места хранения показаны в таблице ниже. Скачайте Excel, чтобы передать список коллегам.</p></div>`;
+    toast(`Обработано номеров: ${format(checked.length)}`);
   }
 }
 // Text parser preserves quoted fields, delimiters inside quotes and Windows line endings.
