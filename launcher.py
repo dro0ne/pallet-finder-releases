@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from urllib.request import urlopen,Request
 
-from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer
+from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer,watch_windows
 from app_updater import CURRENT_VERSION,active_update,version
 
 VERSION = CURRENT_VERSION
@@ -85,6 +85,15 @@ def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--self-check':
         self_check(sys.argv[2])
         return
+    if len(sys.argv)==3 and sys.argv[1]=='--wait-for-pid':
+        kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+        kernel.OpenProcess.restype=ctypes.c_void_p
+        kernel.WaitForSingleObject.argtypes=[ctypes.c_void_p,ctypes.c_ulong]
+        kernel.CloseHandle.argtypes=[ctypes.c_void_p]
+        handle=kernel.OpenProcess(0x00100000,False,int(sys.argv[2]))
+        if handle:
+            try:kernel.WaitForSingleObject(handle,25000)
+            finally:kernel.CloseHandle(handle)
     if FROZEN:
         update=active_update(VERSION)
         if update:
@@ -106,11 +115,13 @@ def main():
         if server_ready():
             open_window(html)
             return
-        raise RuntimeError('Не удалось запустить подключение Google-таблиц: порт 8874 занят другим приложением.') from None
+        raise RuntimeError('Не удалось запустить подключение Google-таблиц: порт 8875 занят другим приложением.') from None
     server.daemon_threads = True
+    watch_windows(server)
     open_window(html)
     # Keep one GUI process alive for the local bridge. No child Python or installation.
-    server.serve_forever()
+    try:server.serve_forever()
+    finally:server.server_close()
 
 
 if __name__ == '__main__':

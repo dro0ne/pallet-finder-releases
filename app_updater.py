@@ -10,7 +10,7 @@ import threading
 import time
 from urllib.request import Request,urlopen
 
-CURRENT_VERSION='2.0.0'
+CURRENT_VERSION='2.1.0'
 REPO='dro0ne/pallet-finder-releases'
 MAX_EXE=50*1024*1024
 _cache=None
@@ -79,11 +79,8 @@ def active_update(current=CURRENT_VERSION):
 
 
 def start_restart(target,pid):
-    escaped=str(target).replace("'","''")
-    command=f"$limit=(Get-Date).AddSeconds(25); while ((Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) -and (Get-Date) -lt $limit) {{ Start-Sleep -Milliseconds 200 }}; Start-Process -FilePath '{escaped}' -WindowStyle Hidden"
     environment=os.environ.copy();environment['PYINSTALLER_RESET_ENVIRONMENT']='1'
-    powershell=Path(os.environ.get('SYSTEMROOT',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
-    subprocess.Popen([str(powershell),'-NoProfile','-NonInteractive','-Command',command],env=environment,creationflags=subprocess.CREATE_NO_WINDOW)
+    subprocess.Popen([str(target),'--wait-for-pid',str(int(pid))],env=environment,creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 def install():

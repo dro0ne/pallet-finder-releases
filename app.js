@@ -96,7 +96,8 @@ function restore() {
   } catch { $('storageWarning').textContent='Сохранённые данные недоступны. Подключите базу Excel или Google Таблицу.'; $('storageWarning').hidden=false; }
 }
 function lookup(query,input=null,origin='manual') {
-  const context={input:Reconcile.clean(input),origin:origin==='incoming'?'incoming':'manual'};
+  const options=origin==='incoming'?[]:incomingContexts(query);
+  const context={input:options[0]||Reconcile.clean(input),inputOptions:options,origin:origin==='incoming'?'incoming':'manual'};
   const key=normalize(query);
   if (!key || INVALID.test(query) || INVALID.test(key)) return {query,...context,matches:[],kind:'missing',reason:'Вместо серийного номера указано пустое значение или заглушка'};
   let matches=base.exact.get(key) || [], relaxed=false, fuzzy=false;
@@ -155,20 +156,20 @@ function setIncomingSource(next,{refresh=false}={}) {
 function runIncoming({silent=false}={}) {
   if(!base.records.length){toast('На первом шаге подключите базу палет.');return false;}
   if(!incoming?.entries.length){toast('Загрузите список для сверки на втором шаге.');return false;}
-  const manual=results.filter(r=>r.origin!=='incoming');
+  const manual=results.filter(r=>r.origin!=='incoming').map(r=>lookup(r.query,null,'manual'));
   if(manual.length+incoming.entries.length>10000){toast('Скачайте результаты и очистите журнал: всего допускается 10 000 запросов.');return false;}
   const added=incoming.entries.map(row=>lookup(row.query,row,'incoming'));
   results=[...manual,...added];incoming.checked=true;page=0;activeFilter='all';
   document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
   renderTable();persist();
   const found=added.filter(r=>r.kind==='found').length,near=added.filter(r=>r.fuzzy).length,missing=added.filter(r=>r.kind==='missing').length;
-  $('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">СВЕРКА СЕРИЙНИКОВ И МАГАЗИНОВ</div><div class="pallet-number" style="font-size:44px;margin-top:18px">${format(added.length)} строк</div><h3>${esc(incoming.name)}</h3><div class="result-details"><div><span>Точно найдены</span><b>${format(found)}</b></div><div><span>Похожие номера</span><b>${format(near)}</b></div><div><span>Не найдены</span><b>${format(missing)}</b></div></div><p class="result-message">SAP, сеть или направление и комментарий сохранены отдельно для каждой строки. Магазин из комментария показан в «Примечании».</p></div>`;
+  $('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">СВЕРКА СЕРИЙНИКОВ И МАГАЗИНОВ</div><div class="pallet-number" style="font-size:44px;margin-top:18px">${format(added.length)} строк</div><h3>${esc(incoming.name)}</h3><div class="result-details"><div><span>Точно найдены</span><b>${format(found)}</b></div><div><span>Похожие номера</span><b>${format(near)}</b></div><div><span>Не найдены</span><b>${format(missing)}</b></div></div><p class="result-message">SAP, сеть или направление и комментарий сохранены отдельно для каждой строки. Полный текст магазина и места показан в «Комментарий».</p></div>`;
   if(!silent)toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);return true;
 }
 function inputDetails(input) {
   if(!input)return '';
-  const network=Reconcile.classifySap(input.sap);
-  return `<section class="input-details"><h3>Данные из списка магазинов</h3>${input.name?`<p>${esc(input.name)}</p>`:''}<div class="result-details"><div><span>SAP / статус</span><b>${esc(input.sap||'Не передан')}</b></div><div><span>Сеть / направление</span><b>${esc(network||'Не определено')}</b></div><div><span>Ячейка списка</span><b>${esc(input.cell||'—')}</b></div></div><div class="input-note"><span>Примечание / магазин из комментария</span><p>${esc(input.note||'Комментарий не указан')}</p></div></section>`;
+  const network=Reconcile.networkInfo(input).name;
+  return `<section class="input-details"><h3>Данные из списка магазинов</h3>${input.name?`<p>${esc(input.name)}</p>`:''}<div class="result-details"><div><span>Где числится/статус</span><b>${esc(input.sap||'Не передан')}</b></div><div><span>Сеть / направление</span><b>${esc(network||'Не определено')}</b></div><div><span>Ячейка списка</span><b>${esc(input.cell||'—')}</b></div></div><div class="input-note"><span>Комментарий</span><p>${esc(input.note||'Комментарий не указан')}</p></div></section>`;
 }
 function renderResult(result) {
   const top=`<div class="result-top"><div class="eyebrow">РЕЗУЛЬТАТ ПОИСКА</div><span class="status ${result.kind}">${esc(result.reason)}</span></div><div class="result-serial">${esc(result.query)}</div>`;
@@ -184,31 +185,70 @@ function renderResult(result) {
     html+=`<h2 style="margin-top:16px">${result.fuzzy?'Похожие номера — проверьте варианты':'Нужно проверить совпадения'}</h2><p class="result-message">${result.fuzzy?'Найдены номера с отличием в один символ. Ни один вариант не выбран автоматически.':'Этот номер встречается в нескольких строках. Все места показаны ниже.'}</p><div class="match-list ${result.fuzzy?'near-list':''}">${result.matches.map(r=>`<div class="match-item"><strong>${r.pallet===null?'Без палеты':`${result.fuzzy?'Возможная палета':'Палета'} ${r.pallet}`}</strong><div>${esc(r.model)}<small>${esc(r.owner)} · ${esc(r.pair)} · ${esc(r.cell)}</small>${serialDifference(r,true)}</div></div>`).join('')}</div>`;
     if (result.relaxed) html+='<p class="result-message">Совпадения найдены после удаления разделителей. Сверьте исходные номера в результатах.</p>';
   }
-  $('resultCard').innerHTML=`<div class="result-content">${html}${inputDetails(result.input)}</div>`;
+  const contexts=result.inputOptions?.length?result.inputOptions:[result.input];
+  $('resultCard').innerHTML=`<div class="result-content">${html}${contexts.length>1?'<p class="result-message">В списке несколько строк с этим SN. Показаны все магазины и примечания.</p>':''}${contexts.map(inputDetails).join('')}</div>`;
+  $('resultCard').querySelectorAll('.input-details').forEach((section,i)=>{const label=section.querySelectorAll('.result-details b')[1];if(label)label.innerHTML=networkBadge(contexts[i]);});
+}
+let contextEntries=null,contextIndex=new Map();
+function incomingContexts(query) {
+  if(contextEntries!==incoming?.entries){
+    contextEntries=incoming?.entries;contextIndex=new Map();
+    for(const entry of contextEntries||[]){const key=normalize(entry.query);if(!contextIndex.has(key))contextIndex.set(key,[]);contextIndex.get(key).push(entry);}
+  }
+  return contextIndex.get(normalize(query))||[];
+}
+function networkBadge(input) {
+  const info=Reconcile.networkInfo(input);
+  return `<span class="network-tag ${info.kind}" title="${esc(info.source)}">${esc(info.name||'Не определено')}</span>${input&&info.name?`<span class="dim network-source">${esc(info.source)}</span>`:''}`;
 }
 function orderedRows(list,order=resultSort) {
-  const rows=[...list].reverse().flatMap(result=>(result.matches.length?result.matches:[null]).map(record=>({result,record})));
+  const rows=[...list].reverse().flatMap(original=>(original.inputOptions?.length?original.inputOptions:[original.input]).flatMap(input=>{const result={...original,input};return (result.matches.length?result.matches:[null]).map(record=>({result,record}));}));
   return SerialMatch.sortRows(rows,order);
 }
 function resultRow({result,record:r}) {
-  const input=result.input,network=Reconcile.classifySap(input?.sap);
-  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${result.matches.length>1?`<span class="dim">${result.matches.length} вариантов</span>`:''}${input?.cell?`<span class="dim">Список: ${esc(input.cell)}</span>`:''}</td><td>${Number.isFinite(r?.pallet)?`<span class="pallet-tag ${result.fuzzy?'suggested':''}">${result.fuzzy?'Возможно: ':''}Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell">${esc(input?.sap||'—')}</td><td><span class="network-tag ${network==='Ремонт'?'repair':''}">${esc(network||'—')}</span></td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
+  const input=result.input,network=Reconcile.networkInfo(input).name;
+  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${result.matches.length>1?`<span class="dim">${result.matches.length} вариантов</span>`:''}${input?.cell?`<span class="dim">Список: ${esc(input.cell)}</span>`:''}</td><td>${Number.isFinite(r?.pallet)?`<span class="pallet-tag ${result.fuzzy?'suggested':''}">${result.fuzzy?'Возможно: ':''}Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell ${Reconcile.networkInfo(input).kind}">${esc(input?.sap||'—')}</td><td>${networkBadge(input)}</td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
+}
+let tableRows=[],tableLoaded=0,tableSerials=0,tableScrollFrame=0;
+function updateTableNavigation() {
+  const pages=Math.max(1,Math.ceil(tableRows.length/PAGE_SIZE));
+  $('prevPage').disabled=page===0;$('nextPage').disabled=page>=pages-1;
+  $('pageLabel').textContent=tableRows.length?`${page+1} / ${pages}`:'';
+  $('tableSummary').textContent=results.length?`Загружено строк: ${format(tableLoaded)} из ${format(tableRows.length)} · Серийников: ${format(tableSerials)} · Листайте вниз`:'Результаты сохраняются в этом браузере';
+}
+function appendTableRows(limit=tableLoaded+PAGE_SIZE) {
+  const end=Math.min(limit,tableRows.length);
+  if(end>tableLoaded){$('resultsBody').insertAdjacentHTML('beforeend',tableRows.slice(tableLoaded,end).map(resultRow).join(''));tableLoaded=end;}
+  updateTableNavigation();
+}
+function trackTableScroll() {
+  const wrap=document.querySelector('.table-wrap'),body=$('resultsBody'),top=wrap.getBoundingClientRect().top+wrap.querySelector('thead').offsetHeight;
+  // Only inspect one anchor per page; row heights vary because comments wrap.
+  for(let i=0;i<body.rows.length;i+=PAGE_SIZE){if(body.rows[i].getBoundingClientRect().top<=top+2)page=Math.floor(i/PAGE_SIZE);else break;}
+  if(wrap.scrollHeight-wrap.scrollTop-wrap.clientHeight<220)appendTableRows();
+  updateTableNavigation();
+}
+function goTablePage(direction) {
+  const target=Math.max(0,Math.min(page+direction,Math.ceil(tableRows.length/PAGE_SIZE)-1));
+  appendTableRows((target+1)*PAGE_SIZE);page=target;
+  const wrap=document.querySelector('.table-wrap'),row=$('resultsBody').rows[target*PAGE_SIZE];
+  if(row)wrap.scrollTop+=row.getBoundingClientRect().top-wrap.getBoundingClientRect().top-wrap.querySelector('thead').offsetHeight;
+  updateTableNavigation();
 }
 function renderTable() {
+  for(const field of Object.keys(fieldTitles))$('heading_'+field).textContent=incoming?.config?.titles?.[field]||fieldTitles[field];
   for (const [kind,id] of [['found','foundCount'],['review','reviewCount'],['missing','missingCount']]) $(id).textContent=format(results.filter(r=>r.kind===kind).length);
   $('allCount').textContent=$('historyCount').textContent=format(results.length);
   $('nearCount').textContent=format(results.filter(r=>r.fuzzy).length);
   $('clearBtn').disabled=$('exportBtn').disabled=!results.length;
   const q=$('resultSearch').value.toLocaleLowerCase();
-  const filtered=results.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,r.input?.name,r.input?.sap,Reconcile.classifySap(r.input?.sap),r.input?.note,...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
+  const filtered=results.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,r.input?.name,r.input?.sap,Reconcile.networkInfo(r.input).name,r.input?.note,...(r.inputOptions||[]).flatMap(input=>[input.name,input.sap,input.note,Reconcile.networkInfo(input).name]),...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
   const rows=orderedRows(filtered);
-  const pages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE)); page=Math.max(0,Math.min(page,pages-1));
-  $('resultsBody').innerHTML=rows.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map(resultRow).join('');
+  tableRows=rows;tableLoaded=0;tableSerials=filtered.length;page=0;
+  $('resultsBody').innerHTML='';document.querySelector('.table-wrap').scrollTop=0;appendTableRows(PAGE_SIZE);
   $('historyEmpty').hidden=rows.length>0;
   $('historyEmpty').innerHTML=results.length ? `${icon('search')}<b>Нет результатов по этому фильтру</b><span>Выберите другой фильтр или измените поиск</span>` : `${icon('scan')}<b>Готово к поиску</b><span>Отсканируйте первый товар или загрузите список серийников</span>`;
-  $('prevPage').disabled=page===0; $('nextPage').disabled=page>=pages-1;
-  $('pageLabel').textContent=rows.length?`${page+1} / ${pages}`:'';
-  $('tableSummary').textContent=results.length?`Показано строк: ${Math.min(PAGE_SIZE, Math.max(0,rows.length-page*PAGE_SIZE))} из ${format(rows.length)} · Серийников: ${format(filtered.length)}`:'Результаты сохраняются в этом браузере';
+  updateTableNavigation();
   $('sortSelect').value=resultSort;
   $('palletHeading').setAttribute('aria-sort',resultSort==='asc'?'ascending':resultSort==='desc'?'descending':'none');
   $('palletSortBtn').dataset.direction=resultSort;
@@ -218,7 +258,7 @@ function search(queries, batch=false) {
   if (!base.records.length) {toast('Сначала загрузите базу Excel или подключите Google Таблицу.');return;}
   if (!queries.length) {toast('Введите серийный номер');return;}
   if (results.length+queries.length>10000) {toast('В журнале помещается 10 000 запросов. Скачайте результаты и очистите журнал.');return;}
-  const added=queries.map(lookup);
+  const added=queries.map(query=>lookup(query));
   results.push(...added); page=0; renderTable(); persist();
   if (!batch) renderResult(added[0]);
   else {
@@ -253,21 +293,30 @@ function textRows(text) {
 function batchQueries() {return Object.values(textRows($('batchInput').value)).flatMap(r=>Object.values(r)).map(s=>s.trim()).filter(Boolean);}
 
 let importing=null, previewRevision=0;
+const importFields=[['serial','columnSelect'],['name','nameColumnSelect'],['sap','sapColumnSelect'],['note','noteColumnSelect'],['network','networkColumnSelect']];
+const fieldTitles={serial:'Серийный номер',name:'Наименование',sap:'Где числится/статус',network:'Сеть / направление',note:'Комментарий'};
+function saveImportDraft() {
+  if(importing?.mode==='base'||!importing?.activeSheet)return;
+  importing.drafts[importing.activeSheet]={columns:Object.fromEntries(importFields.map(([field,id])=>[field,$(id).value])),skipHeader:$('skipHeader').checked,titles:Object.fromEntries(Object.keys(fieldTitles).map(field=>[field,$('title_'+field).value]))};
+}
 function updateColumns(rows) {
   const cols=[...new Set(Object.values(rows).flatMap(row=>Object.keys(row).map(Number)))].sort((a,b)=>a-b);
   const guessed=Reconcile.guess(rows),header=rows[guessed.headerRow]||{};
   importing.headerRow=guessed.headerRow;
   const options=cols.map(c=>`<option value="${c}">${columnName(c)} · ${esc(String(header[c]||'Без заголовка').slice(0,70))}</option>`).join('');
-  for(const [field,id] of [['serial','columnSelect'],['name','nameColumnSelect'],['sap','sapColumnSelect'],['note','noteColumnSelect']]) {
+  const saved=importing.drafts[importing.activeSheet];
+  for(const [field,id] of importFields) {
     $(id).innerHTML=(field==='serial'?'':'<option value="">Не указан</option>')+options;
-    $(id).value=guessed.columns[field]??'';
+    $(id).value=saved?.columns[field]??guessed.columns[field]??'';
   }
-  $('skipHeader').checked=guessed.skipHeader;
+  $('skipHeader').checked=saved?.skipHeader??guessed.skipHeader;
+  for(const field of Object.keys(fieldTitles))$('title_'+field).value=saved?.titles[field]??importing.titles?.[field]??fieldTitles[field];
 }
 function currentImportConfig() {
   const columns={};
-  for(const [field,id] of [['serial','columnSelect'],['name','nameColumnSelect'],['sap','sapColumnSelect'],['note','noteColumnSelect']])columns[field]=$(id).value===''?null:Number($(id).value);
-  return Reconcile.config(importing.rows,columns,$('skipHeader').checked,importing.headerRow);
+  for(const [field,id] of importFields)columns[field]=$(id).value===''?null:Number($(id).value);
+  const titles=Object.fromEntries(Object.keys(fieldTitles).map(field=>[field,$('title_'+field).value.trim().slice(0,100)||fieldTitles[field]]));
+  return {...Reconcile.config(importing.rows,columns,$('skipHeader').checked,importing.headerRow),titles};
 }
 function selectedIncomingEntries() {
   if(!importing?.rows)return [];
@@ -278,6 +327,7 @@ function selectedSerials() {
 }
 async function updatePreview(sheetChanged=true) {
   if(!importing)return;
+  if(sheetChanged){saveImportDraft();importing.titles=importing.drafts[importing.activeSheet]?.titles||importing.titles;}
   const rev=++previewRevision;
   $('confirmImport').disabled=true;$('importError').textContent='';$('importPreview').textContent='Читаем файл…';
   try {
@@ -292,9 +342,9 @@ async function updatePreview(sheetChanged=true) {
       importing.parsed=parsed;
       $('importPreview').textContent=`Товаров: ${format(parsed.records.length)}\nПалет: ${new Set(parsed.groups.filter(g=>g.pallet).map(g=>g.pallet)).size}\nБез указанной палеты: ${format(parsed.records.length-parsed.assigned)}\nПовторяющихся серийников: ${format(parsed.duplicateKeys)}\n\nПодписи «ПАЛЕТ … ⬆» относятся к блоку выше в каждой паре столбцов.\nПосле загрузки текущие результаты поиска будут очищены.`;
     } else {
-      if(sheetChanged)updateColumns(importing.rows);
+      if(sheetChanged){importing.activeSheet=String($('sheetSelect').value)+'@';updateColumns(importing.rows);}
       const entries=selectedIncomingEntries();
-      $('importPreview').textContent=`Строк: ${format(entries.length)}\nSAP / статус: ${format(entries.filter(r=>r.sap).length)}\nПримечания: ${format(entries.filter(r=>r.note).length)}\n\nПервые строки:\n${entries.slice(0,4).map(r=>`${r.query} · ${r.sap||'без SAP'} · ${Reconcile.classifySap(r.sap)||'сеть не определена'}${r.note?'\nПримечание: '+r.note:''}`).join('\n')}\n\nНовый список заменит предыдущие результаты сверки.`;
+      $('importPreview').textContent=`Строк: ${format(entries.length)}\nSAP / статус: ${format(entries.filter(r=>r.sap).length)}\nПримечания: ${format(entries.filter(r=>r.note).length)}\n\nПервые строки:\n${entries.slice(0,4).map(r=>`${r.query} · ${r.sap||'без SAP'} · ${Reconcile.networkInfo(r).name||'сеть не определена'}${r.note?'\nПримечание: '+r.note:''}`).join('\n')}\n\nНовый список заменит предыдущие результаты сверки.`;
     }
     $('confirmImport').disabled=false;
   } catch(e) {if(rev===previewRevision){$('importError').textContent=e.message;$('importPreview').textContent='Выберите подходящий лист или столбец.';}}
@@ -313,7 +363,7 @@ async function importFile(file,mode) {
   }catch(e){toast(e.message);}
 }
 async function beginImport(context) {
-  importing=context;
+  importing={...context,drafts:{},activeSheet:null};
   const {mode,book}=context;
   $('importTitle').textContent=mode==='base'?'Шаг 1 · База палет':'Шаг 2 · Серийники и магазины';
   $('columnWrap').hidden=mode==='base';
@@ -341,10 +391,12 @@ function showSource() {
 function exportXlsx() {
   const xml=s=>String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const outputRows=orderedRows(results);
+  const titles=incoming?.config?.titles||{};
   const data=[['Запрос','Палета','Товар / модель в базе','Сотрудник','Столбцы','Ячейка Excel','Результат','Номер в базе','Лист базы','Подпись палеты','Модель из ячейки','Расхождение без SN, пробелов и разделителей','Позиция расхождения','Название из списка','SAP магазина / статус','Сеть / направление','Примечание из комментария','Ячейка списка','Источник списка']];
-  for(const {result,record:r} of outputRows){const input=result.input;data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',result.reason,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'',r?.difference?differenceText(r.difference):'',r?.difference?r.difference.position+1:'',input?.name||'',input?.sap||'',Reconcile.classifySap(input?.sap),input?.note||'',input?.cell||'',input?[input.file,input.sheet].filter(Boolean).join(' · '):'']);}
-  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="12" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="11" width="25" customWidth="1"/><col min="12" max="12" width="76" customWidth="1"/><col min="13" max="13" width="22" customWidth="1"/></cols><sheetData>${data.map((row,i)=>`<row r="${i+1}">${row.map((v,c)=>`<c r="${columnName(c)}${i+1}" s="${i===0?2:outputRows[i-1].result.fuzzy?1:0}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:M${data.length}"/></worksheet>`;
-  const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  for(const [col,field] of [[0,'serial'],[13,'name'],[14,'sap'],[15,'network'],[16,'note']])data[0][col]=titles[field]||fieldTitles[field];
+  for(const {result,record:r} of outputRows){const input=result.input;data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',result.reason,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'',r?.difference?differenceText(r.difference):'',r?.difference?r.difference.position+1:'',input?.name||'',input?.sap||'',Reconcile.networkInfo(input).name,input?.note||'',input?.cell||'',input?[input.file,input.sheet].filter(Boolean).join(' · '):'']);}
+  const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="26" customWidth="1"/><col min="2" max="2" width="12" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="11" width="25" customWidth="1"/><col min="12" max="12" width="76" customWidth="1"/><col min="13" max="13" width="22" customWidth="1"/></cols><sheetData>${data.map((row,i)=>`<row r="${i+1}">${row.map((v,c)=>`<c r="${columnName(c)}${i+1}" s="${i===0?2:c===15?({'Перекрёсток':3,'Пятёрочка':4,'Ремонт':5,'Чижик':6}[v]||0):outputRows[i-1].result.fuzzy?1:0}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:M${data.length}"/></worksheet>`;
+  const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="8"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD6F0DF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFDAD6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E8FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9DDF7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="7" borderId="0" xfId="0" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const files={
     '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -386,7 +438,7 @@ $('baseBtn').onclick=()=>$('baseFile').click();$('serialFileBtn').onclick=()=>$(
 $('baseFile').onchange=async e=>{await importFile(e.target.files[0],'base');e.target.value='';};
 $('serialFile').onchange=async e=>{await importFile(e.target.files[0],'serials');e.target.value='';};
 $('sheetSelect').onchange=()=>updatePreview(true);
-for(const id of ['columnSelect','nameColumnSelect','sapColumnSelect','noteColumnSelect','skipHeader'])$(id).onchange=()=>updatePreview(false);
+for(const id of [...importFields.map(([,id])=>id),...Object.keys(fieldTitles).map(field=>'title_'+field),'skipHeader'])$(id).onchange=()=>updatePreview(false);
 $('confirmImport').onclick=()=>{
   if(!importing||$('confirmImport').disabled)return;
   if(importing.mode==='base'){setBase(importing.parsed);toast('База палет обновлена');}
@@ -402,7 +454,8 @@ $('clearBtn').onclick=()=>{if(confirm('Очистить результаты п�
 $('exportBtn').onclick=exportXlsx;
 $('theme').onclick=()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('pallet-theme',light?'light':'dark');}catch{}};
 document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{activeFilter=b.dataset.filter;page=0;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTable();});
-$('resultSearch').addEventListener('input',()=>{page=0;renderTable();});$('prevPage').onclick=()=>{page--;renderTable();};$('nextPage').onclick=()=>{page++;renderTable();};
+$('resultSearch').addEventListener('input',()=>{page=0;renderTable();});$('prevPage').onclick=()=>goTablePage(-1);$('nextPage').onclick=()=>goTablePage(1);
+document.querySelector('.table-wrap').addEventListener('scroll',()=>{if(!tableScrollFrame)tableScrollFrame=requestAnimationFrame(()=>{tableScrollFrame=0;trackTableScroll();});},{passive:true});
 function setResultSort(order) {resultSort=order;page=0;renderTable();persist();}
 $('sortSelect').onchange=()=>setResultSort($('sortSelect').value);
 $('palletSortBtn').onclick=()=>setResultSort(resultSort==='asc'?'desc':'asc');

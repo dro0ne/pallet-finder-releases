@@ -18,3 +18,23 @@ test('online refresh follows moved headers and rejects renamed fields',()=>{
   const config=R.resolve(next,saved),entry=R.parse(next,config)[0];assert.equal(entry.sap,'13CT0001');assert.equal(entry.note,'Store');assert.equal(entry.query,'DEMO-SN-001');
   assert.throws(()=>R.resolve({1:{0:'Other',1:'SAP',2:'Название',3:'SN'}},saved),/Комментарий/);
 });
+
+test('network uses status, explicit column and unambiguous comment with provenance',()=>{
+  assert.equal(R.networkInfo({sap:'13CT0001',network:'Перекрёсток',note:'Перек'}).name,'Пятёрочка');
+  assert.equal(R.networkInfo({sap:'не найден',network:'Перекрёсток'}).source,'из столбца «Сеть»');
+  for(const [note,name] of [['Оборудка Перека','Перекрёсток'],['Был заказан для 13CT0001','Пятёрочка'],['Оборудка Чижика','Чижик']]) {
+    const info=R.networkInfo({sap:'СПИС',note});assert.equal(info.name,name);assert.equal(info.source,'по примечанию');
+  }
+  assert.equal(R.networkInfo({sap:'XCCTAJNR'}).name,'');
+  assert.equal(R.networkInfo({note:'Перекрёсток или Пятёрочка'}).name,'');
+  assert.equal(R.networkInfo({note:'После ремонта'}).name,'');
+  assert.equal(R.classifySap('SAP: Х0СTSM5U / спис'),'Перекрёсток');
+});
+
+test('network column and custom captions survive header relocation',()=>{
+  const rows={1:{0:'SN',1:'Где числится/статус',2:'Сеть',3:'Комментарий'},2:{0:'DEMO-SN-001',1:'СПИС',2:'Пятёрочка',3:'  Store A\nDoor 2  '}};
+  const g=R.guess(rows),config={...R.config(rows,g.columns,true,g.headerRow),titles:{sap:'Где числится/статус',note:'Комментарий склада'}};
+  assert.equal(g.columns.network,2);assert.equal(R.parse(rows,config)[0].network,'Пятёрочка');
+  const moved={1:{0:'Сеть',1:'Комментарий',2:'SN',3:'Где числится/статус'},2:{0:'Пятёрочка',1:rows[2][3],2:'DEMO-SN-001',3:'СПИС'}};
+  const resolved=R.resolve(moved,config);assert.equal(resolved.titles.note,'Комментарий склада');assert.equal(R.parse(moved,resolved)[0].note,rows[2][3]);
+});

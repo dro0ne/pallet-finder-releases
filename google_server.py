@@ -24,6 +24,35 @@ book_locks={}
 cache_lock=threading.Lock()
 
 
+class WindowSessions:
+    """Stop the bridge when its last window closes, allowing a short reload grace."""
+    def __init__(self):
+        self.lock=threading.Lock();self.sessions={};self.changed=time.monotonic();self.seen=False
+
+    def touch(self,token,action,now=None):
+        if not isinstance(token,str) or not re.fullmatch(r'[a-zA-Z0-9-]{16,80}',token) or action not in ('open','ping','close'):
+            raise ValueError('Некорректный идентификатор окна.')
+        now=time.monotonic() if now is None else now
+        with self.lock:
+            if action=='close':self.sessions.pop(token,None)
+            else:self.sessions[token]=now;self.seen=True
+            self.changed=now
+
+    def expired(self,now=None):
+        now=time.monotonic() if now is None else now
+        with self.lock:
+            self.sessions={key:last for key,last in self.sessions.items() if now-last<180}
+            return not self.sessions and now-self.changed>(3 if self.seen else 60)
+
+
+def watch_windows(server):
+    server.window_sessions=WindowSessions()
+    def watch():
+        while not server.window_sessions.expired():time.sleep(.5)
+        server.shutdown()
+    threading.Thread(target=watch,daemon=True,name='Window lifetime').start()
+
+
 class AccessError(Exception):
     pass
 
@@ -148,6 +177,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             self.json(403, {'error': 'Недопустимый источник запроса.'})
+            return
+        if self.path=='/api/app-session':
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=512:raise ValueError('Некорректный запрос окна.')
+                payload=json.loads(self.rfile.read(length))
+                self.server.window_sessions.touch(payload.get('token'),payload.get('action'))
+                self.json(200,{'ok':True})
+            except (ValueError,TypeError,AttributeError):self.json(400,{'error':'Некорректный запрос окна.'})
             return
         if self.path=='/api/app-close':
             self.json(200,{'closing':True});threading.Timer(.6,self.server.shutdown).start();return
