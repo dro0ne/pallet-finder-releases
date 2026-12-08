@@ -20,6 +20,22 @@ function app(){
   return {run,element};
 }
 
+async function workbookFiles(blob){
+  const bytes=Buffer.from(await blob.arrayBuffer()),files={};
+  for(let offset=0;bytes.readUInt32LE(offset)===0x04034b50;){
+    assert.equal(bytes.readUInt16LE(offset+8),0);
+    const size=bytes.readUInt32LE(offset+18),nameLength=bytes.readUInt16LE(offset+26),extraLength=bytes.readUInt16LE(offset+28);
+    const start=offset+30+nameLength+extraLength;
+    files[bytes.toString('utf8',offset+30,offset+30+nameLength)]=bytes.toString('utf8',start,start+size);
+    offset=start+size;
+  }
+  return files;
+}
+function sheetRows(xml){
+  const decode=s=>s.replace(/&(amp|lt|gt|quot|apos);/g,(_,name)=>({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"}[name]));
+  return [...xml.matchAll(/<row\b[^>]*>(.*?)<\/row>/gs)].map(row=>[...row[1].matchAll(/<t\b[^>]*>(.*?)<\/t>/gs)].map(cell=>decode(cell[1])));
+}
+
 test('batch table excludes old results and retains every real store and pallet',()=>{
   const {run,element}=app();
   run(`search(['UNRELATED-NUMBER']);activeFilter='missing';$('resultSearch').value='old filter';search(['sn: demo-sn-001','DEMO-SN-001','UNKNOWN-REQUEST'],true);`);
@@ -60,12 +76,51 @@ test('scope survives snapshots and refresh while explicit full reconciliation an
 test('Excel exports only requested serials with full comments and pallet matches',async()=>{
   const {run}=app();
   run(`search(['DEMO-SN-001','NO-SUCH-SERIAL'],true);download=blob=>globalThis.exported=blob;exportXlsx();`);
-  const bytes=Buffer.from(await run('exported').arrayBuffer());
-  const xml=bytes.toString('utf8');
+  const files=await workbookFiles(run('exported'));
+  const xml=files['xl/worksheets/sheet2.xml'];
   assert.equal(xml.includes('DEMO-SN-002'),false);
   assert.equal((xml.match(/Store A/g)||[]).length,2);
   assert.equal((xml.match(/Store B/g)||[]).length,2);
   assert.equal((xml.match(/NO-SUCH-SERIAL/g)||[]).length,1);
+});
+
+test('main Excel sheet leads with equipment and store, preserving every pallet and store row',async()=>{
+  const {run}=app();
+  run(`search(['DEMO-SN-001','DEMO-SN-002','NO-SUCH-SERIAL'],true);download=blob=>globalThis.exported=blob;exportXlsx();`);
+  const files=await workbookFiles(run('exported')),rows=sheetRows(files['xl/worksheets/sheet1.xml']);
+  assert.deepEqual(rows[0],['Серийник','Палет','Название оборудования','Магазин / ремонт','Сотрудник','Найдено / нет','Ячейка']);
+  assert.equal(rows.length,7);
+  assert.deepEqual(rows.filter(r=>r[0]==='DEMO-SN-001').map(r=>[r[1],r[2],r[3],r[4],r[6]]),[
+    ['2','Scanner','Перекрёсток\n11CT0001\nStore A','A:B','B2'],
+    ['8','Scanner','Перекрёсток\n11CT0001\nStore A','A:B','B5'],
+    ['2','Scanner','Пятёрочка\n13CT0001\nStore B','A:B','B2'],
+    ['8','Scanner','Пятёрочка\n13CT0001\nStore B','A:B','B5']
+  ]);
+  const repair=rows.find(r=>r[0]==='DEMO-SN-002'),missing=rows.find(r=>r[0]==='NO-SUCH-SERIAL');
+  assert.equal(repair[3],'Ремонт\nX0URSM2M\nRepair');assert.equal(repair[5],'Найден');
+  assert.equal(missing[3],'Не определено');assert.match(missing[5],/^Не найден/);
+  assert.equal(missing[1],'');assert.equal(missing[6],'');
+  assert.match(files['xl/workbook.xml'],/name="Подробности"/);
+  assert.match(files['xl/worksheets/sheet1.xml'],/<autoFilter ref="A1:G7"/);
+  assert.match(files['xl/worksheets/sheet2.xml'],/<autoFilter ref="A1:S7"/);
+  assert.match(files['xl/styles.xml'],/wrapText="1"/);
+});
+
+test('Excel preserves text serials, full location notes and missing equipment names from the list',async()=>{
+  const {run}=app();
+  run(`base=parseBase({name:'Base',sheet:'Base',rows:{1:{0:'Employee'},2:{0:'Model',1:'SN'},3:{0:'Terminal',1:'001234567890123456789'},4:{0:'ПАЛЕТ 12 ⬆'}}});
+    setIncomingSource({name:'Stores',sheet:'Stores',config:{titles:{sap:'Где числится/статус',note:'Комментарий склада'}},entries:[{query:'001234567890123456789',sap:'СПИС',note:'  Магазин & склад <1>\\nВход 2  '},{query:'=MISSING-12345',name:'Scanner from list',sap:'ПРОД'}]});
+    runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
+  const files=await workbookFiles(run('exported')),rows=sheetRows(files['xl/worksheets/sheet1.xml']);
+  const found=rows.find(r=>r[0]==='001234567890123456789'),missing=rows.find(r=>r[0]==='=MISSING-12345');
+  assert.equal(found[3],'Не определено\nСПИС\n  Магазин & склад <1>\nВход 2  ');
+  assert.equal(found[4],'Employee');assert.equal(found[6],'B3');
+  assert.equal(missing[2],'Scanner from list');assert.equal(missing[3],'Не определено\nПРОД');
+  assert.match(missing[5],/^Не найден/);
+  assert.equal(sheetRows(files['xl/worksheets/sheet2.xml'])[0][14],'Где числится/статус');
+  assert.equal(sheetRows(files['xl/worksheets/sheet2.xml'])[0][16],'Комментарий склада');
+  assert.doesNotMatch(files['xl/worksheets/sheet1.xml'],/<f[ >]/);
+  assert.match(files['xl/worksheets/sheet1.xml'],/t="inlineStr"/);
 });
 
 test('zero-prefixed serials are review suggestions in batch, table and Excel',async()=>{
@@ -79,10 +134,13 @@ test('zero-prefixed serials are review suggestions in batch, table and Excel',as
   assert.match(element('resultsBody').innerHTML,/<mark class="diff-char">00<\/mark>/);
   assert.match(element('resultsBody').innerHTML,/начальных нулях/);
   run(`download=blob=>globalThis.exported=blob;exportXlsx();`);
-  const xml=Buffer.from(await run('exported').arrayBuffer()).toString('utf8');
+  const files=await workbookFiles(run('exported')),xml=files['xl/worksheets/sheet2.xml'];
   assert.match(xml,/В начале запроса больше нулей на 2/);
   assert.match(xml,/SN: 00DEMO-SN-001/);
   assert.equal(xml.includes('DEMO-SN-002'),false);
+  const summary=sheetRows(files['xl/worksheets/sheet1.xml']);
+  assert.match(summary[1][5],/^Похожий номер — проверить/);
+  assert.match(files['xl/worksheets/sheet1.xml'],/r="A2" s="1"/);
 });
 
 test('exact serials with real leading zeros win and fallback works when zeros are in the base',()=>{
