@@ -88,7 +88,7 @@ window.PalletOnline = (() => {
       base=next;
       results=results.map(r=>lookup(r.query,r.input,r.origin));
       phase='live';baseUI();renderTable();persist();
-      if(results.length)renderResult(results[results.length-1]);
+      if(resultQueries)renderBatchResult();else if(lastQuery)renderResult(lookup(lastQuery));
       if(!silent)toast('База обновлена из Google. Результаты поиска пересчитаны.');
       return true;
     }catch(error) {

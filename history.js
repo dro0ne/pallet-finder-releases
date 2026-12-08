@@ -28,6 +28,16 @@ function initWorkspaceHistory(){
   $('historyList').onclick=event=>{const button=event.target.closest('[data-restore-workspace]');if(button)void operation(async()=>{const saved=await LocalState.get(button.dataset.restoreWorkspace);await recover(saved.state);});};
   $('saveWorkspaceNow').onclick=()=>void operation(async()=>{persist('Ручное сохранение');if(!await LocalState.flush())throw Error('Не удалось сохранить историю. Скачайте резервную копию.');await refresh();});
   $('refreshWorkspaceHistory').onclick=()=>void refresh();
+  $('clearWorkspaceHistory').onclick=()=>{
+    if(working||!confirm('Удалить все сохранения из истории? Текущая база, список, результаты и введённые номера останутся. Удалённые сохранения нельзя будет восстановить.'))return;
+    void operation(async()=>{
+      persist('Перед очисткой истории');
+      if(!await LocalState.flush())throw Error('Не удалось сохранить текущую работу. Очистка истории отменена.');
+      await LocalState.clearHistory();await refresh();
+      status.textContent='История очищена. Текущая работа сохранена; новые изменения будут записываться в историю.';
+      toast('История очищена. Текущая работа сохранена.');
+    });
+  };
   $('exportWorkspace').onclick=()=>{
     const backup={format:'pallet-finder-backup',version:1,state:workspaceState()};
     download(new Blob([JSON.stringify(backup)],{type:'application/json'}),`Поиск палет — копия ${new Date().toLocaleDateString('ru-RU')}.json`);

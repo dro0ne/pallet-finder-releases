@@ -64,12 +64,13 @@ function initialBase(payload) {
   return payload.empty===true ? {payload,records:[],groups:[],exact:new Map(),loose:new Map(),fuzzyIndex:SerialMatch.buildIndex(new Map()),placeholders:0,duplicateKeys:0,assigned:0} : parseBase(payload);
 }
 let base = initialBase(SEED), incoming=null, results = [], activeFilter='all', resultSort='recent', page=0, toastTimer;
+let resultQueries=null;
 const PAGE_SIZE=60, STORAGE_KEY='pallet-finder-v1';
 let booting=true,saveSequence=0,saveClock=0,lastQuery='',draftTimer;
 function toast(message) { $('toast').textContent=message; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(() => $('toast').hidden=true, 4500); }
 function workspaceState() {
   saveClock=Math.max(Date.now(),saveClock+1);
-  return {formatVersion:2,savedAt:new Date(saveClock).toISOString(),payload:base.payload,incoming,results:results.map(r=>({query:r.query,input:r.input,origin:r.origin})),sort:resultSort,manualText:$('batchInput').value,scanText:$('scanInput').value,ui:{step:$('step1Panel').hidden?2:1,batch:!$('batchPanel').hidden,filter:activeFilter,search:$('resultSearch').value,theme:document.documentElement.dataset.theme||'dark',lastQuery,page}};
+  return {formatVersion:2,savedAt:new Date(saveClock).toISOString(),payload:base.payload,incoming,results:results.map(r=>({query:r.query,input:r.input,origin:r.origin})),sort:resultSort,manualText:$('batchInput').value,scanText:$('scanInput').value,ui:{step:$('step1Panel').hidden?2:1,batch:!$('batchPanel').hidden,filter:activeFilter,search:$('resultSearch').value,theme:document.documentElement.dataset.theme||'dark',lastQuery,page,resultQueries}};
 }
 function persist(reason='Автосохранение') {
   if(booting)return false;
@@ -96,6 +97,7 @@ function applyWorkspace(saved) {
     results=compactManualResults((saved.results||[]).map(r=>lookup(r.query,r.input,r.origin)));
   }catch(error){base=previous.base;incoming=previous.incoming;results=previous.results;throw error;}
   resultSort=['recent','asc','desc'].includes(saved.sort)?saved.sort:'recent';
+  resultQueries=Array.isArray(saved.ui?.resultQueries)&&saved.ui.resultQueries.length>0&&saved.ui.resultQueries.length<=10000&&saved.ui.resultQueries.every(q=>typeof q==='string')?[...new Map(saved.ui.resultQueries.map(q=>[normalize(q),q])).values()]:null;
   $('batchInput').value=typeof saved.manualText==='string'?saved.manualText:'';$('scanInput').value=typeof saved.scanText==='string'?saved.scanText:'';
   $('batchCount').textContent=`${format(batchQueries().length)} номеров`;
   activeFilter=['all','found','similar','review','missing'].includes(saved.ui?.filter)?saved.ui.filter:'all';
@@ -111,7 +113,8 @@ function restore() {
 function renderWorkspace(saved,message='Работа восстановлена') {
   baseUI();renderTable();showWorkflowStep([1,2].includes(saved?.ui?.step)?saved.ui.step:base.records.length&&(incoming||results.length)?2:1);
   switchTab(!!saved?.ui?.batch);
-  if(lastQuery)renderResult(lookup(lastQuery));
+  if(resultQueries)renderBatchResult();
+  else if(lastQuery)renderResult(lookup(lastQuery));
   else if(base.records.length||incoming||results.length)$('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">${esc(message)}</div><h2>${format(results.length)} результатов</h2><p>${esc(base.payload.name)}</p><p>${esc(incoming?.name||'Список магазинов не загружен')}</p><p class="result-message">База, магазины и серийные номера восстановлены. Результаты показаны в таблице ниже.</p></div>`;
   if(Number.isInteger(saved?.ui?.page)&&saved.ui.page>0)goTablePage(saved.ui.page);
 }
@@ -125,10 +128,12 @@ function lookup(query,input=null,origin='manual') {
   if (!key || INVALID.test(query) || INVALID.test(key)) return {query,...context,matches:[],kind:'missing',reason:'Вместо серийного номера указано пустое значение или заглушка'};
   let matches=base.exact.get(key) || [], relaxed=false, fuzzy=false;
   if (!matches.length) { matches=base.loose.get(looseKey(key)) || []; relaxed=matches.length>0; }
+  if (!matches.length) { matches=SerialMatch.findLeadingZeros(base.fuzzyIndex,looseKey(key));fuzzy=matches.length>0; }
   if (!matches.length) { matches=SerialMatch.find(base.fuzzyIndex,looseKey(key));fuzzy=matches.length>0; }
+  const leadingZeros=matches.some(r=>r.difference?.type==='leadingZeros');
   const kind=!matches.length ? 'missing' : fuzzy || relaxed || matches.length>1 || matches.some(r => r.pallet===null) ? 'review' : 'found';
-  const reason=!matches.length ? 'Нет в выбранном листе базы' : fuzzy ? matches.length>1?`Похожих вариантов: ${matches.length}`:'Отличие в 1 символ — проверить' : matches.length>1 ? `Совпадений в базе: ${matches.length}` : matches[0].pallet===null ? 'Палета не указана' : relaxed ? 'Совпадение без разделителей' : 'Найден';
-  return {query,...context,matches,relaxed,fuzzy,kind,reason};
+  const reason=!matches.length ? 'Нет в выбранном листе базы' : leadingZeros ? 'Отличие в начальных нулях — проверить' : fuzzy ? matches.length>1?`Похожих вариантов: ${matches.length}`:'Отличие в 1 символ — проверить' : matches.length>1 ? `Совпадений в базе: ${matches.length}` : matches[0].pallet===null ? 'Палета не указана' : relaxed ? 'Совпадение без разделителей' : 'Найден';
+  return {query,...context,matches,relaxed,fuzzy,leadingZeros,kind,reason};
 }
 function characterLabel(char) {
   const script=/[А-ЯЁ]/u.test(char)?' (кириллица)':/[A-Z]/u.test(char)?' (латиница)':'';
@@ -136,18 +141,19 @@ function characterLabel(char) {
 }
 function differenceText(difference) {
   const d=difference,position=d.position+1;
+  if(d.type==='leadingZeros')return d.queryLength?`В начале запроса больше нулей на ${d.queryLength}: «${d.queryChar}».`:`В начале номера в базе больше нулей на ${d.storedLength}: «${d.storedChar}».`;
   if(d.type==='extra')return `Позиция ${position}: лишний символ ${characterLabel(d.queryChar)} в запросе.`;
   if(d.type==='missing')return `Позиция ${position}: в запросе пропущен символ ${characterLabel(d.storedChar)}.`;
   return `Позиция ${position}: в запросе ${characterLabel(d.queryChar)}, в базе ${characterLabel(d.storedChar)}.`;
 }
-function highlightedSerial(text,position,gap=false) {
-  const marked=gap?'<span class="diff-gap" aria-label="В этом месте нет символа">∅</span>':`<mark class="diff-char">${esc(text[position])}</mark>`;
-  return esc(text.slice(0,position))+marked+esc(text.slice(position+(gap?0:1)));
+function highlightedSerial(text,position,gap=false,length=1) {
+  const marked=gap?'<span class="diff-gap" aria-label="В этом месте нет символа">∅</span>':`<mark class="diff-char">${esc(text.slice(position,position+length))}</mark>`;
+  return esc(text.slice(0,position))+marked+esc(text.slice(position+(gap?0:length)));
 }
 function serialDifference(record,compact=false) {
   const d=record.difference;
   if(!d)return '';
-  return `<div class="serial-diff ${compact?'compact':''}"><div class="diff-line"><span>Запрос</span><code>${highlightedSerial(d.query,d.position,d.type==='missing')}</code></div><div class="diff-line"><span>В базе</span><code>${highlightedSerial(d.stored,d.position,d.type==='extra')}</code></div><p class="diff-description">${esc(differenceText(d))}</p>${compact?'':'<p class="diff-normalized">Сравнение без префикса SN, пробелов и разделителей. ∅ — символ отсутствует.</p>'}</div>`;
+  return `<div class="serial-diff ${compact?'compact':''}"><div class="diff-line"><span>Запрос</span><code>${highlightedSerial(d.query,d.position,d.type==='missing'||d.queryLength===0,d.queryLength)}</code></div><div class="diff-line"><span>В базе</span><code>${highlightedSerial(d.stored,d.position,d.type==='extra'||d.storedLength===0,d.storedLength)}</code></div><p class="diff-description">${esc(differenceText(d))}</p>${compact?'':'<p class="diff-normalized">Сравнение без префикса SN, пробелов и разделителей. ∅ — символ отсутствует.</p>'}</div>`;
 }
 function baseUI() {
   $('baseName').textContent=base.records.length?base.payload.name:'Подключите базу для поиска';
@@ -172,7 +178,7 @@ function renderIncomingUI() {
 function setIncomingSource(next,{refresh=false}={}) {
   const checked=refresh&&!!incoming?.checked;
   incoming={...next,entries:next.entries.map(Reconcile.clean),checked};
-  if(!refresh){results=[];lastQuery='';resetResultFilters();$('batchInput').value='';$('batchCount').textContent='0 номеров';}
+  if(!refresh){results=[];resultQueries=null;lastQuery='';resetResultFilters();$('batchInput').value='';$('batchCount').textContent='0 номеров';}
   renderIncomingUI();if(!refresh)showWorkflowStep(2);
   if(checked&&base.records.length)runIncoming({silent:true});else{renderTable();persist();}
 }
@@ -184,8 +190,10 @@ function runIncoming({silent=false}={}) {
   if(manual.length+incoming.entries.length>10000){toast('Скачайте результаты и очистите журнал: всего допускается 10 000 запросов.');return false;}
   const added=incoming.entries.map(row=>lookup(row.query,row,'incoming'));
   results=[...manual,...added];incoming.checked=true;page=0;
-  if(!silent)resetResultFilters();
-  lastQuery='';renderTable();persist('Сверка списка');
+  if(!silent){resultQueries=null;lastQuery='';resetResultFilters();}
+  renderTable();persist('Сверка списка');
+  if(silent&&resultQueries){renderBatchResult();return true;}
+  if(silent&&lastQuery){renderResult(lookup(lastQuery));return true;}
   const found=added.filter(r=>r.kind==='found').length,near=added.filter(r=>r.fuzzy).length,missing=added.filter(r=>r.kind==='missing').length;
   $('resultCard').innerHTML=`<div class="result-content"><div class="eyebrow">СВЕРКА СЕРИЙНИКОВ И МАГАЗИНОВ</div><div class="pallet-number" style="font-size:44px;margin-top:18px">${format(added.length)} строк</div><h3>${esc(incoming.name)}</h3><div class="result-details"><div><span>Точно найдены</span><b>${format(found)}</b></div><div><span>Похожие номера</span><b>${format(near)}</b></div><div><span>Не найдены</span><b>${format(missing)}</b></div></div><p class="result-message">SAP, сеть или направление и комментарий сохранены отдельно для каждой строки. Полный текст магазина и места показан в «Комментарий».</p></div>`;
   if(!silent){toast(`Сверено строк: ${format(added.length)}. SAP и примечания сохранены.`);showEquipmentResults();}return true;
@@ -207,7 +215,7 @@ function renderResult(result) {
     if(result.relaxed) html+='<p class="result-message">Номер найден после удаления разделителей. Сверьте номер на товаре: '+esc(r.serial)+'</p>';
     if(r.inherited) html+=`<p class="result-message">Модель взята из предыдущей заполненной строки ${esc(r.modelCell)} в том же блоке.</p>`;
   } else {
-    html+=`<h2 style="margin-top:16px">${result.fuzzy?'Похожие номера — проверьте варианты':'Нужно проверить совпадения'}</h2><p class="result-message">${result.fuzzy?'Найдены номера с отличием в один символ. Ни один вариант не выбран автоматически.':'Этот номер встречается в нескольких строках. Все места показаны ниже.'}</p><div class="match-list ${result.fuzzy?'near-list':''}">${result.matches.map(r=>`<div class="match-item"><strong>${r.pallet===null?'Без палеты':`${result.fuzzy?'Возможная палета':'Палета'} ${r.pallet}`}</strong><div>${esc(r.model)}<small>${esc(r.owner)} · ${esc(r.pair)} · ${esc(r.cell)}</small>${serialDifference(r,true)}</div></div>`).join('')}</div>`;
+    html+=`<h2 style="margin-top:16px">${result.fuzzy?'Похожие номера — проверьте варианты':'Нужно проверить совпадения'}</h2><p class="result-message">${result.leadingZeros?'Найдены номера с отличием в начальных нулях. Ни один вариант не выбран автоматически.':result.fuzzy?'Найдены номера с отличием в один символ. Ни один вариант не выбран автоматически.':'Этот номер встречается в нескольких строках. Все места показаны ниже.'}</p><div class="match-list ${result.fuzzy?'near-list':''}">${result.matches.map(r=>`<div class="match-item"><strong>${r.pallet===null?'Без палеты':`${result.fuzzy?'Возможная палета':'Палета'} ${r.pallet}`}</strong><div>${esc(r.model)}<small>${esc(r.owner)} · ${esc(r.pair)} · ${esc(r.cell)}</small>${serialDifference(r,true)}</div></div>`).join('')}</div>`;
     if (result.relaxed) html+='<p class="result-message">Совпадения найдены после удаления разделителей. Сверьте исходные номера в результатах.</p>';
   }
   const contexts=result.inputOptions?.length?result.inputOptions:[result.input];
@@ -261,13 +269,17 @@ function goTablePage(direction) {
   updateTableNavigation();
 }
 function renderTable() {
+  const selected=scopedResults();
+  $('resultScope').textContent=resultQueries?`Только номера из последнего списка: ${format(resultQueries.length)}`:'Каждый серийник с его местом хранения';
+  $('showAllResults').hidden=!resultQueries;
+  $('showAllResults').textContent=`Весь журнал (${format(results.length)})`;
   for(const field of Object.keys(fieldTitles))$('heading_'+field).textContent=incoming?.config?.titles?.[field]||fieldTitles[field];
-  for (const [kind,id] of [['found','foundCount'],['review','reviewCount'],['missing','missingCount']]) $(id).textContent=format(results.filter(r=>r.kind===kind).length);
-  $('allCount').textContent=$('historyCount').textContent=format(results.length);
-  $('nearCount').textContent=format(results.filter(r=>r.fuzzy).length);
-  $('clearBtn').disabled=$('exportBtn').disabled=!results.length;
+  for (const [kind,id] of [['found','foundCount'],['review','reviewCount'],['missing','missingCount']]) $(id).textContent=format(selected.filter(r=>r.kind===kind).length);
+  $('allCount').textContent=$('historyCount').textContent=format(selected.length);
+  $('nearCount').textContent=format(selected.filter(r=>r.fuzzy).length);
+  $('clearBtn').disabled=!results.length;$('exportBtn').disabled=!selected.length;
   const q=$('resultSearch').value.toLocaleLowerCase();
-  const filtered=results.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,r.input?.name,r.input?.sap,Reconcile.networkInfo(r.input).name,r.input?.note,...(r.inputOptions||[]).flatMap(input=>[input.name,input.sap,input.note,Reconcile.networkInfo(input).name]),...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
+  const filtered=selected.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,r.input?.name,r.input?.sap,Reconcile.networkInfo(r.input).name,r.input?.note,...(r.inputOptions||[]).flatMap(input=>[input.name,input.sap,input.note,Reconcile.networkInfo(input).name]),...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
   const rows=orderedRows(filtered);
   tableRows=rows;tableLoaded=0;tableSerials=filtered.length;page=0;
   $('resultsBody').innerHTML='';document.querySelector('.table-wrap').scrollTop=0;appendTableRows(PAGE_SIZE);
@@ -288,6 +300,14 @@ function compactManualResults(list) {
     seen.add(key);return true;
   }).reverse();
 }
+function scopedResults() {
+  // Re-run the requested numbers so each appears once, with all stores and pallet matches.
+  return resultQueries?resultQueries.map(query=>lookup(query)):results;
+}
+function renderBatchResult() {
+  const checked=scopedResults(),counts={found:0,review:0,missing:0};checked.forEach(r=>counts[r.kind]++);
+  $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Готово</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(checked.length)} номеров</div><h3>Список обработан</h3><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div><p class="result-message">В таблице ниже и в Excel — только номера из этого списка, все подходящие палеты и данные магазинов. Повторяющиеся номера объединены. Предыдущие результаты доступны по кнопке «Весь журнал».</p></div>`;
+}
 function resetResultFilters() {
   activeFilter='all';page=0;$('resultSearch').value='';
   document.querySelectorAll('.filter').forEach(button=>button.classList.toggle('active',button.dataset.filter==='all'));
@@ -304,12 +324,11 @@ function search(queries, batch=false) {
   const retained=compactManualResults(results).filter(r=>r.origin==='incoming'||!keys.has(normalize(r.query)));
   const added=checked.filter(r=>!imported.has(normalize(r.query)));
   if (retained.length+added.length>10000) {toast('В журнале помещается 10 000 запросов. Скачайте результаты и очистите журнал.');return;}
-  results=[...retained,...added];resetResultFilters();renderTable();
+  results=[...retained,...added];resultQueries=batch?[...unique.values()]:null;resetResultFilters();renderTable();
   if (!batch) renderResult(checked[0]);
   else {
     lastQuery='';
-    const counts={found:0,review:0,missing:0}; checked.forEach(r=>counts[r.kind]++);
-    $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Готово</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(checked.length)} номеров</div><h3>Список обработан</h3><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div><p class="result-message">${new Set(queries.map(normalize)).size<queries.length?'Повторяющиеся номера в ручном списке объединены. ':''}Повторная проверка обновляет результаты без добавления копий. Места хранения показаны в таблице ниже. Скачайте Excel, чтобы передать список коллегам.</p></div>`;
+    renderBatchResult();
     toast(`Обработано номеров: ${format(checked.length)}`);showEquipmentResults();
   }
   persist('Поиск оборудования');
@@ -421,7 +440,7 @@ async function beginImport(context) {
   await updatePreview(true);
 }
 function setBase(next) {
-  base=next;results=[];lastQuery='';page=0;activeFilter='all';$('resultSearch').value='';
+  base=next;results=[];resultQueries=null;lastQuery='';page=0;activeFilter='all';$('resultSearch').value='';
   if(incoming)incoming.checked=false;
   document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
   baseUI();renderTable();
@@ -438,7 +457,7 @@ function showSource() {
 // XLSX export uses uncompressed ZIP and explicit inline strings: serials never become numbers or formulas.
 function exportXlsx() {
   const xml=s=>String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
-  const outputRows=orderedRows(results);
+  const outputRows=orderedRows(scopedResults());
   const titles=incoming?.config?.titles||{};
   const data=[['Запрос','Палета','Товар / модель в базе','Сотрудник','Столбцы','Ячейка Excel','Результат','Номер в базе','Лист базы','Подпись палеты','Модель из ячейки','Расхождение без SN, пробелов и разделителей','Позиция расхождения','Название из списка','SAP магазина / статус','Сеть / направление','Примечание из комментария','Ячейка списка','Источник списка']];
   for(const [col,field] of [[0,'serial'],[13,'name'],[14,'sap'],[15,'network'],[16,'note']])data[0][col]=titles[field]||fieldTitles[field];
@@ -498,7 +517,8 @@ $('importDialog').addEventListener('close',()=>{importing=null;previewRevision++
 $('helpBtn').onclick=()=>$('helpDialog').showModal();$('sourceBtn').onclick=showSource;
 $('restoreBtn').textContent=SEED.empty?'Сбросить базу':'Исходная база';
 $('restoreBtn').onclick=()=>{if(confirm(SEED.empty?'Сбросить подключённую базу и результаты? После этого можно подключить другую таблицу.':'Вернуть исходную базу? Результаты поиска будут очищены.')){setBase(initialBase(SEED));$('sourceDialog').close();toast(SEED.empty?'База сброшена. Подключите Excel или Google Таблицу.':'Исходная база восстановлена.');}};
-$('clearBtn').onclick=()=>{if(confirm('Очистить результаты поиска? База палет сохранится.')){results=[];lastQuery='';page=0;renderTable();persist('Очистка результатов');$('resultCard').innerHTML='<div class="result-empty"><div class="target-icon">'+icon('scan')+'</div><h2>Готово к следующему поиску</h2><p>Отсканируйте товар или загрузите список серийников.</p></div>';}};
+$('clearBtn').onclick=()=>{if(confirm('Очистить весь журнал результатов поиска? База палет сохранится.')){results=[];resultQueries=null;lastQuery='';page=0;renderTable();persist('Очистка результатов');$('resultCard').innerHTML='<div class="result-empty"><div class="target-icon">'+icon('scan')+'</div><h2>Готово к следующему поиску</h2><p>Отсканируйте товар или загрузите список серийников.</p></div>';}};
+$('showAllResults').onclick=()=>{resultQueries=null;resetResultFilters();renderWorkspace(workspaceState(),'Весь журнал поиска');persist('Весь журнал поиска');};
 $('exportBtn').onclick=exportXlsx;
 $('theme').onclick=()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('pallet-theme',light?'light':'dark');}catch{}};
 document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{activeFilter=b.dataset.filter;page=0;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTable();});

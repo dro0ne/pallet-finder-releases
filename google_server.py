@@ -188,6 +188,16 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             self.json(403, {'error': 'Недопустимый источник запроса.'})
             return
+        if self.path=='/api/history/clear':
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=1024:raise ValueError('Некорректный запрос очистки истории.')
+                payload=json.loads(self.rfile.read(length))
+                if not isinstance(payload,dict) or payload.get('confirmed') is not True:raise ValueError('Подтвердите очистку истории.')
+                self.json(200,state_store.StateStore().clear_history())
+            except (ValueError,TypeError):self.json(400,{'error':'Подтвердите очистку истории.'})
+            except Exception:self.json(500,{'error':'Не удалось очистить историю. Повторите попытку.'})
+            return
         if self.path in ('/api/workspace','/api/workspace-draft'):
             try:
                 length=int(self.headers.get('Content-Length','0'))

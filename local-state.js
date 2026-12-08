@@ -16,5 +16,5 @@ const LocalState=(()=>{
   async function flush(){await queue;return !lastError&&available;}
   // The full state has already been saved while working; this small patch covers closing immediately after typing.
   function closing(draft){navigator.sendBeacon(API+'/api/workspace-draft',new Blob([JSON.stringify(draft)],{type:'text/plain'}));}
-  return {save,flush,closing,load:()=>request('/api/workspace'),history:()=>request('/api/history'),get:id=>request('/api/history/'+encodeURIComponent(id))};
+  return {save,flush,closing,load:()=>request('/api/workspace'),history:()=>request('/api/history'),get:id=>request('/api/history/'+encodeURIComponent(id)),clearHistory:()=>request('/api/history/clear',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed:true})})};
 })();

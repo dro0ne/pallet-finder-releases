@@ -72,7 +72,7 @@ class StateStore:
             latest=db.execute('SELECT id,signature,reason FROM history ORDER BY id DESC LIMIT 1').fetchone()
             if latest and reason=='Черновик' and latest[2]=='Черновик':
                 db.execute('UPDATE history SET saved_at=?,signature=?,metadata=?,payload=? WHERE id=?',(stamp,signature,meta,raw,latest[0]))
-            elif not latest or latest[1]!=signature or reason in ('Ручное сохранение','Перед восстановлением'):
+            elif (latest and latest[1]!=signature) or (not latest and (not prior or history_signature(previous)!=signature)) or reason in ('Ручное сохранение','Перед восстановлением'):
                 db.execute('INSERT INTO history(saved_at,reason,signature,metadata,payload) VALUES(?,?,?,?,?)',(stamp,str(reason)[:120],signature,meta,raw))
             db.execute('INSERT OR REPLACE INTO current_state VALUES(1,?,?)',(stamp,raw))
             db.execute('DELETE FROM history WHERE id NOT IN (SELECT id FROM history ORDER BY id DESC LIMIT ?)',(MAX_HISTORY,))
@@ -112,6 +112,13 @@ class StateStore:
     def history(self):
         with self.connect() as db:
             return [{'id':row[0],'savedAt':row[1],'reason':row[2],**json.loads(row[3])} for row in db.execute('SELECT id,saved_at,reason,metadata FROM history ORDER BY id DESC')]
+
+    def clear_history(self):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            deleted=db.execute('SELECT COUNT(*) FROM history').fetchone()[0]
+            db.execute('DELETE FROM history')
+        return {'cleared':True,'deleted':deleted}
 
     def get(self,identifier):
         with self.connect() as db:row=db.execute('SELECT payload,saved_at FROM history WHERE id=?',(identifier,)).fetchone()

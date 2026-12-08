@@ -37,6 +37,28 @@ test('numeric sorting flattens different candidates and keeps unknown pallets la
   assert.deepEqual([...M.sortRows(rows,'desc')].map(r=>r.record?.pallet??null),[20,10,2,1,null,null]);
   assert.deepEqual(rows.map(r=>r.record?.pallet??null),[10,2,null,1,20,null]);
 });
+
+test('leading zero suggestions work in either direction and preserve all pallets',()=>{
+  const built=M.buildIndex(new Map([
+    ['ABC12345',[{serial:'ABC12345',pallet:2},{serial:'ABC12345',pallet:10}]],
+    ['0ABC12345',[{serial:'0ABC12345',pallet:3}]],
+    ['0000ABC12345',[{serial:'0000ABC12345',pallet:4}]]
+  ]));
+  const found=M.findLeadingZeros(built,'00ABC12345');
+  assert.deepEqual([...found].map(r=>r.pallet),[2,10,3,4]);
+  assert.equal(found[0].difference.queryChar,'00');
+  assert.equal(found[2].difference.queryChar,'0');
+  assert.equal(found[3].difference.storedChar,'00');
+  assert.equal(M.findLeadingZeros(index(['00ABC12345']),'ABC12345')[0].difference.storedLength,2);
+  assert.equal(M.findLeadingZeros(index(['12345678']),'00012345678')[0].difference.queryLength,3);
+  assert.deepEqual(names(M.findLeadingZeros(index(['00123456']),'000123456')),['00123456']);
+});
+
+test('leading zeros do not erase internal zeros, arbitrary prefixes or other differences',()=>{
+  for(const [query,stored] of [['00ABC12345','ABC12346'],['ABC0012345','ABC12345'],['10ABC12345','ABC12345'],['00000','000000'],['00ABC','ABC'],['ABC12345','ABC12345']]){
+    assert.equal(M.findLeadingZeros(index([stored]),query).length,0,query+' / '+stored);
+  }
+});
 test('indexed candidates agree with independent Levenshtein distance',()=>{
   let state=12345;
   const next=()=>{state=(state*1664525+1013904223)>>>0;return state;};

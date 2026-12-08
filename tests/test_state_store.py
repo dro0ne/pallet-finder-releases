@@ -62,5 +62,23 @@ class StateStoreTests(unittest.TestCase):
             for number in range(5):state['manualText']='result '+str(number);self.store.save(state,'Поиск')
         self.assertEqual(len(self.store.history()),3);self.assertEqual(self.store.get(self.store.history()[0]['id'])['state']['manualText'],'result 4')
 
+    def test_clear_history_keeps_current_workspace_and_draft(self):
+        state=workspace();self.store.save(state);self.store.save(state,'Ручное сохранение')
+        identifier=self.store.history()[0]['id']
+        self.store.save_draft({'savedAt':'2026-01-01T10:00:01.000Z','manualText':'Draft kept','ui':{'step':2}})
+        before=self.store.current()['state']
+        self.assertEqual(self.store.clear_history(),{'cleared':True,'deleted':2})
+        reopened=state_store.StateStore(self.path)
+        self.assertEqual(reopened.history(),[]);self.assertEqual(reopened.current()['state'],before)
+        with self.assertRaises(ValueError):reopened.get(identifier)
+        self.assertEqual(reopened.clear_history()['deleted'],0)
+
+    def test_history_stays_empty_until_work_changes_or_manual_checkpoint(self):
+        state=workspace();state['payload']['online']={'lastSync':'first'};self.store.save(state);self.store.clear_history()
+        state['savedAt']='2026-01-01T10:01:00.000Z';state['payload']['online']['lastSync']='second'
+        self.store.save(state);self.assertEqual(self.store.history(),[])
+        state['manualText']='New work';self.store.save(state);self.assertEqual(len(self.store.history()),1)
+        self.store.clear_history();self.store.save(state,'Ручное сохранение');self.assertEqual(len(self.store.history()),1)
+
 
 if __name__=='__main__':unittest.main()
