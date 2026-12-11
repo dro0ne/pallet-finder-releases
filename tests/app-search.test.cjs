@@ -93,8 +93,8 @@ test('main Excel sheet leads with equipment and store, preserving every pallet a
   assert.deepEqual(rows.filter(r=>r[0]==='DEMO-SN-001').map(r=>[r[1],r[2],r[3],r[4],r[6]]),[
     ['2','Scanner','Перекрёсток\n11CT0001\nStore A','A:B','B2'],
     ['8','Scanner','Перекрёсток\n11CT0001\nStore A','A:B','B5'],
-    ['2','Scanner','Пятёрочка\n13CT0001\nStore B','A:B','B2'],
-    ['8','Scanner','Пятёрочка\n13CT0001\nStore B','A:B','B5']
+    ['2','Scanner','Перекрёсток\n13CT0001\nStore B','A:B','B2'],
+    ['8','Scanner','Перекрёсток\n13CT0001\nStore B','A:B','B5']
   ]);
   const repair=rows.find(r=>r[0]==='DEMO-SN-002'),missing=rows.find(r=>r[0]==='NO-SUCH-SERIAL');
   assert.equal(repair[3],'Ремонт\nX0URSM2M\nRepair');assert.equal(repair[5],'Найден');
@@ -104,6 +104,22 @@ test('main Excel sheet leads with equipment and store, preserving every pallet a
   assert.match(files['xl/worksheets/sheet1.xml'],/<autoFilter ref="A1:G7"/);
   assert.match(files['xl/worksheets/sheet2.xml'],/<autoFilter ref="A1:S7"/);
   assert.match(files['xl/styles.xml'],/wrapText="1"/);
+});
+
+test('13CT codes without store descriptions stay green in results and both Excel sheets',async()=>{
+  const {run,element}=app();
+  run(`setIncomingSource({name:'Stores',sheet:'Stores',entries:[{query:'DEMO-SN-001',sap:'13CTX379'},{query:'DEMO-SN-001',sap:'13CTS155'},{query:'DEMO-SN-002',sap:'13CT3828'}]});
+    runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
+  assert.match(element('resultsBody').innerHTML,/network-tag perek/);
+  assert.doesNotMatch(element('resultsBody').innerHTML,/Пятёрочка/);
+  const files=await workbookFiles(run('exported'));
+  for(const name of ['sheet1.xml','sheet2.xml']) {
+    const xml=files[`xl/worksheets/${name}`],rows=sheetRows(xml);
+    assert.equal(rows.length,6);
+    assert.equal(rows.slice(1).every(row=>row.some(value=>value.startsWith('Перекрёсток'))),true);
+    assert.doesNotMatch(xml,/Пятёрочка/);
+    assert.equal((xml.match(/s="3"/g)||[]).length,5);
+  }
 });
 
 test('Excel preserves text serials, full location notes and missing equipment names from the list',async()=>{

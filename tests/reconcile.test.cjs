@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const scope={};vm.createContext(scope);vm.runInContext(fs.readFileSync(path.join(__dirname,'..','reconcile.js'),'utf8')+';globalThis.R=Reconcile;',scope);const R=scope.R;
 test('requested SAP rules and unknown status preservation',()=>{
-  for(const [code,expected] of [['X0CTSM5U','Перекрёсток'],['11CT0001','Перекрёсток'],['13CT0001','Пятёрочка'],['X0CTSM4M','Пятёрочка'],[' x0ursm2m ','Ремонт'],['не найден',''],['СПИС',''],['X0CTSM4X',''],['','']])assert.equal(R.classifySap(code),expected);
+  for(const [code,expected] of [['X0CTSM5U','Перекрёсток'],['11CT0001','Перекрёсток'],['13CT0001','Перекрёсток'],['13AB0001','Пятёрочка'],['X0CTSM4M','Пятёрочка'],[' x0ursm2m ','Ремонт'],['не найден',''],['СПИС',''],['X0CTSM4X',''],['','']])assert.equal(R.classifySap(code),expected);
 });
 test('Cyrillic and mixed serial headers are detected',()=>{
   for(const name of ['СН','С/Н','SN','S/N','Серийный номер S/N','Сериный номер S/N'])assert.equal(R.role(name),'serial');
@@ -20,15 +20,30 @@ test('online refresh follows moved headers and rejects renamed fields',()=>{
 });
 
 test('network uses status, explicit column and unambiguous comment with provenance',()=>{
-  assert.equal(R.networkInfo({sap:'13CT0001',network:'Перекрёсток',note:'Перек'}).name,'Пятёрочка');
+  assert.equal(R.networkInfo({sap:'13AB0001',network:'Перекрёсток',note:'Перек'}).name,'Пятёрочка');
   assert.equal(R.networkInfo({sap:'не найден',network:'Перекрёсток'}).source,'из столбца «Сеть»');
-  for(const [note,name] of [['Оборудка Перека','Перекрёсток'],['Был заказан для 13CT0001','Пятёрочка'],['Оборудка Чижика','Чижик']]) {
+  for(const [note,name] of [['Оборудка Перека','Перекрёсток'],['Был заказан для 13CT0001','Перекрёсток'],['Был заказан для 13AB0001','Пятёрочка'],['Оборудка Чижика','Чижик']]) {
     const info=R.networkInfo({sap:'СПИС',note});assert.equal(info.name,name);assert.equal(info.source,'по примечанию');
   }
   assert.equal(R.networkInfo({sap:'XCCTAJNR'}).name,'');
   assert.equal(R.networkInfo({note:'Перекрёсток или Пятёрочка'}).name,'');
   assert.equal(R.networkInfo({note:'После ремонта'}).name,'');
   assert.equal(R.classifySap('SAP: Х0СTSM5U / спис'),'Перекрёсток');
+});
+
+test('13CT store codes identify Perekrestok without a store description',()=>{
+  for(const code of ['13CTX379','13CTS155','13CTX378','13CT3828','13CTS150',' 13ctx379 ','САП: 13СТS155 / спис']) {
+    const info=R.networkInfo({sap:code});
+    assert.equal(info.name,'Перекрёсток',code);assert.equal(info.kind,'perek');assert.equal(info.source,'по SAP');
+  }
+  for(const code of ['13CTX379','13CTS155','13CT3828','13стs150']) {
+    const comment=R.networkInfo({sap:'СПИС',note:`Для магазина ${code}, без адреса`});
+    assert.equal(comment.name,'Перекрёсток',code);assert.equal(comment.source,'по примечанию');
+    assert.equal(R.networkInfo({network:code}).name,'Перекрёсток');
+  }
+  assert.equal(R.networkInfo({sap:'13CTX379',network:'Пятёрочка'}).name,'Перекрёсток');
+  assert.equal(R.networkInfo({note:'13CTX379 или 13AB0001'}).name,'');
+  assert.equal(R.networkInfo({note:'A13CTX379B'}).name,'');
 });
 
 test('network column and custom captions survive header relocation',()=>{

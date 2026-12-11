@@ -13,14 +13,14 @@ const Reconcile = (() => {
   function classifySap(value) {
     const code=String(value??'').normalize('NFKC').toUpperCase().replace(/^\s*(?:SAP|САП)\s*[:№#]?\s*/u,'').replace(/[\s\u200B-\u200D\uFEFF]/g,'').replace(/[ХСМТУР]/g,c=>({'Х':'X','С':'C','М':'M','Т':'T','У':'Y','Р':'P'}[c]));
     if(/^X0URSM2M(?:$|[\/;,])/u.test(code))return 'Ремонт';
-    if(/^X0CTSM5U(?:$|[\/;,])/u.test(code)||code.startsWith('11'))return 'Перекрёсток';
+    if(/^X0CTSM5U(?:$|[\/;,])/u.test(code)||code.startsWith('11')||code.startsWith('13CT'))return 'Перекрёсток';
     if(/^X0CTSM4M(?:$|[\/;,])/u.test(code)||code.startsWith('13'))return 'Пятёрочка';
     return '';
   }
   function namedNetworks(value) {
     const text=String(value??'').toLowerCase().replace(/ё/g,'е'),found=[];
-    if(/(?:^|[^а-яa-z0-9])(?:перек(?:рест[а-я]*|а|у|ом|е)?|11[a-zа-я0-9]{4,}|x0ctsm5u)(?=$|[^а-яa-z0-9])/u.test(text))found.push('Перекрёсток');
-    if(/(?:^|[^а-яa-z0-9])(?:пятероч[а-я]*|пятерк[а-я]*|13[a-zа-я0-9]{4,}|x0ctsm4m)(?=$|[^а-яa-z0-9])/u.test(text))found.push('Пятёрочка');
+    if(/(?:^|[^а-яa-z0-9])(?:перек(?:рест[а-я]*|а|у|ом|е)?|11[a-zа-я0-9]{4,}|13[cс][tт][a-zа-я0-9]{2,}|x0ctsm5u)(?=$|[^а-яa-z0-9])/u.test(text))found.push('Перекрёсток');
+    if(/(?:^|[^а-яa-z0-9])(?:пятероч[а-я]*|пятерк[а-я]*|13(?![cс][tт])[a-zа-я0-9]{4,}|x0ctsm4m)(?=$|[^а-яa-z0-9])/u.test(text))found.push('Пятёрочка');
     if(/(?:^|[^а-яa-z0-9])чижик[а-я]*(?=$|[^а-яa-z0-9])/u.test(text))found.push('Чижик');
     return found;
   }
