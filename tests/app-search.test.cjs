@@ -36,6 +36,42 @@ function sheetRows(xml){
   return [...xml.matchAll(/<row\b[^>]*>(.*?)<\/row>/gs)].map(row=>[...row[1].matchAll(/<t\b[^>]*>(.*?)<\/t>/gs)].map(cell=>decode(cell[1])));
 }
 
+test('244 input positions account for 237 unique numbers and all seven repeats in a separate Excel sheet',async()=>{
+  const {run,element}=app();
+  run(`globalThis.source=Array.from({length:237},(_,i)=>'TEST-SN-'+String(i+1).padStart(6,'0'));source.push(...[0,0,1,1,2,3,4].map(i=>source[i]));$('batchInput').value=source.join('\\n');updateBatchCount();search(source,true);`);
+  assert.match(element('batchCount').textContent,/Позиций: 244 · уникальных: 237 · повторных: 7/);
+  assert.equal(run('resultQueries.length'),237);assert.equal(run('batchSource.length'),244);
+  assert.match(element('resultCard').innerHTML,/Уникальных номеров: <b>237<\/b> · Повторных позиций: <b>7<\/b> · Пропущено: <b>0<\/b>/);
+  assert.equal(run('batchSummary(batchSource).duplicates.map(d=>d.position).join(",")'),'238,239,240,241,242,243,244');
+  assert.equal(run('batchSummary(batchSource).duplicates.map(d=>d.firstPosition).join(",")'),'1,1,2,2,3,4,5');
+  run(`download=blob=>globalThis.exported=blob;exportXlsx();`);
+  const files=await workbookFiles(run('exported')),rows=sheetRows(files['xl/worksheets/sheet3.xml']);
+  assert.equal(rows.length,8);assert.deepEqual(rows.slice(1).map(r=>r[0]),['238','239','240','241','242','243','244']);
+  assert.match(files['xl/workbook.xml'],/name="Повторы списка"/);
+  assert.equal(sheetRows(files['xl/worksheets/sheet1.xml']).length,238);
+});
+
+test('repeat report survives draft editing and snapshots and migrates a matching old saved list',()=>{
+  const {run,element}=app();
+  run(`$('batchInput').value='DEMO-SN-001\\nDEMO-SN-001\\nDEMO-SN-002';search(batchQueries(),true);const old=workspaceState();delete old.ui.batchSource;applyWorkspace(old);renderWorkspace(old);`);
+  assert.equal(run('batchSource.length'),3);
+  run(`$('batchInput').value='UNRELATED-DRAFT';const savedReport=workspaceState();batchSource=null;applyWorkspace(savedReport);renderWorkspace(savedReport);`);
+  assert.equal(run('batchSource.length'),3);assert.equal(element('batchInput').value,'UNRELATED-DRAFT');
+  assert.match(element('resultCard').innerHTML,/Повторных позиций: <b>1<\/b>/);
+  run(`setIncomingSource({name:'Next',sheet:'Sheet',entries:[{query:'DEMO-SN-002'}]});`);
+  assert.equal(run('batchSource'),null);
+});
+
+test('normalized repeats and invalid serial placeholders remain visible and escaped in the repeat report',()=>{
+  const {run,element}=app();
+  run(`search(['DEMO-SN-001','sn: demo-sn-001','NA','NA','<img src=x>','<img src=x>'],true);`);
+  assert.equal(run('batchSummary(batchSource).duplicates.length'),3);
+  assert.equal(run('scopedResults().length'),3);
+  assert.match(element('resultCard').innerHTML,/Вместо серийного номера/);
+  assert.doesNotMatch(element('resultCard').innerHTML,/<img src=x>/);
+  assert.match(element('resultCard').innerHTML,/&lt;img src=x&gt;/);
+});
+
 test('loading an MVZ list immediately summarizes store networks before reconciliation',()=>{
   const {run,element}=app();
   run(`const rows={1:{0:'Наименование',1:'ИН',2:'СН',3:'МВЗ / статус',4:'Комментарий'},2:{0:'Scanner',2:'DEMO-SN-001',3:'13CTX379'},3:{0:'Terminal',2:'DEMO-SN-002',3:'X0URSM2M'},4:{0:'Other',2:'MISSING-001',3:'ПРОД'}};
@@ -59,7 +95,7 @@ test('batch table excludes old results and retains every real store and pallet',
   assert.equal(run("tableRows.some(r=>r.result.query==='DEMO-SN-002'||r.result.query==='UNRELATED-NUMBER')"),false);
   assert.equal(run("tableRows.filter(r=>r.record).map(r=>r.result.input.note+':'+r.record.pallet).sort().join('|')"),'Store A:2|Store A:8|Store B:2|Store B:8');
   assert.equal(run("activeFilter==='all'&&$('resultSearch').value===''&&!$('showAllResults').hidden"),true);
-  assert.match(element('resultCard').innerHTML,/2 номеров/);
+  assert.match(element('resultCard').innerHTML,/Уникальных номеров: <b>2<\/b>/);
   run(`search(['DEMO-SN-002'],true);`);
   assert.equal(element('allCount').textContent,'1');
   assert.equal(run('tableRows.length'),1);
@@ -70,7 +106,7 @@ test('scope survives snapshots and refresh while explicit full reconciliation an
   const {run,element}=app();
   run(`search(['DEMO-SN-002'],true);const saved=workspaceState();resultQueries=null;applyWorkspace(saved);renderWorkspace(saved);`);
   assert.equal(element('allCount').textContent,'1');
-  assert.match(element('resultCard').innerHTML,/1 номеров/);
+  assert.match(element('resultCard').innerHTML,/Уникальных номеров: <b>1<\/b>/);
   run(`incoming.entries[2].note='Changed note';runIncoming({silent:true});`);
   assert.equal(run('tableRows.length'),1);
   assert.equal(run('tableRows[0].result.input.note'),'Changed note');

@@ -56,6 +56,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 
 /* Network colours are independent from the amber serial-difference warnings. */
 .network-tag{display:inline-block;padding:4px 9px;border-radius:6px;border:1px solid currentColor;font-size:13px;font-weight:600;white-space:nowrap}
+.batch-accounting{color:var(--muted);font-size:14px;line-height:1.7}.batch-accounting b{color:var(--ink)}.batch-duplicates{margin-top:22px;border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}.batch-duplicates summary{cursor:pointer;color:var(--warn);font-size:14px}.batch-duplicates p{font-size:13px;color:var(--muted)}.batch-duplicate-table{max-height:270px;overflow:auto}.batch-duplicate-table th,.batch-duplicate-table td{padding:9px 12px;font-size:12px}.batch-toolbar{flex-wrap:wrap}.batch-toolbar>span{font-size:12px;white-space:normal}
 @media(max-width:790px){.incoming-card .source-actions{max-width:100%}}
 .network-tag.perek,.sap-cell.perek{color:#65d99b;background:color-mix(in srgb,#25b865 10%,var(--panel))}
 .network-tag.five,.sap-cell.five{color:#ff9790;background:color-mix(in srgb,#ef5145 10%,var(--panel))}
