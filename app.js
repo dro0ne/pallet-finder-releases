@@ -66,7 +66,7 @@ function initialBase(payload) {
 let base = initialBase(SEED), incoming=null, results = [], activeFilter='all', resultSort='recent', page=0, toastTimer;
 let resultQueries=null;
 const PAGE_SIZE=60, STORAGE_KEY='pallet-finder-v1';
-let booting=true,saveSequence=0,saveClock=0,lastQuery='',draftTimer;
+let booting=true,saveSequence=0,saveClock=0,lastQuery='',draftTimer,clearingFiles=false;
 function toast(message) { $('toast').textContent=message; $('toast').hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(() => $('toast').hidden=true, 4500); }
 function workspaceState() {
   saveClock=Math.max(Date.now(),saveClock+1);
@@ -171,9 +171,15 @@ function showWorkflowStep(step) {
 }
 function renderIncomingUI() {
   $('incomingName').textContent=incoming?incoming.name:'Список ещё не загружен';
-  $('incomingInfo').textContent=incoming?`${format(incoming.entries.length)} строк · Лист: ${incoming.sheet} · SAP: ${format(incoming.entries.filter(r=>r.sap).length)} · Примечания: ${format(incoming.entries.filter(r=>r.note).length)}`:'Загрузите файл или вставьте ссылку на Google Таблицу.';
+  $('incomingInfo').textContent=incoming?`${format(incoming.entries.length)} строк · Лист: ${incoming.sheet} · SAP / статус: ${format(incoming.entries.filter(r=>r.sap).length)} · Примечания: ${format(incoming.entries.filter(r=>r.note).length)} · ${networkSummary(incoming.entries)}`:'Загрузите файл или вставьте ссылку на Google Таблицу.';
   $('checkIncomingBtn').disabled=!incoming?.entries.length||!base.records.length;
+  $('clearFilesBtn').disabled=clearingFiles||!(base.records.length||base.payload.online||incoming||results.length||$('batchInput').value||$('scanInput').value);
   window.IncomingOnline?.changed();
+}
+function networkSummary(entries) {
+  const counts=new Map();
+  for(const entry of entries){const name=Reconcile.networkInfo(entry).name||'Не определено';counts.set(name,(counts.get(name)||0)+1);}
+  return [...counts].map(([name,count])=>`${name} — ${format(count)}`).join(' · ');
 }
 function setIncomingSource(next,{refresh=false}={}) {
   const checked=refresh&&!!incoming?.checked;
@@ -410,7 +416,7 @@ async function updatePreview(sheetChanged=true) {
     } else {
       if(sheetChanged){importing.activeSheet=String($('sheetSelect').value)+'@';updateColumns(importing.rows);}
       const entries=selectedIncomingEntries();
-      $('importPreview').textContent=`Строк: ${format(entries.length)}\nSAP / статус: ${format(entries.filter(r=>r.sap).length)}\nПримечания: ${format(entries.filter(r=>r.note).length)}\n\nПервые строки:\n${entries.slice(0,4).map(r=>`${r.query} · ${r.sap||'без SAP'} · ${Reconcile.networkInfo(r).name||'сеть не определена'}${r.note?'\nПримечание: '+r.note:''}`).join('\n')}\n\nНовый список заменит предыдущие результаты сверки.`;
+      $('importPreview').textContent=`Строк: ${format(entries.length)}\nSAP / статус: ${format(entries.filter(r=>r.sap).length)}\nПримечания: ${format(entries.filter(r=>r.note).length)}\n\n${networkSummary(entries)}\n\nПервые строки:\n${entries.slice(0,4).map(r=>`${r.query} · ${r.sap||'без SAP'} · ${Reconcile.networkInfo(r).name||'сеть не определена'}${r.note?'\nПримечание: '+r.note:''}`).join('\n')}\n\nНовый список заменит предыдущие результаты сверки.`;
     }
     $('confirmImport').disabled=false;
   } catch(e) {if(rev===previewRevision){$('importError').textContent=e.message;$('importPreview').textContent='Выберите подходящий лист или столбец.';}}
@@ -439,14 +445,30 @@ async function beginImport(context) {
   $('importDialog').showModal();
   await updatePreview(true);
 }
-function setBase(next) {
+function setBase(next,reason='Загрузка базы') {
   base=next;results=[];resultQueries=null;lastQuery='';page=0;activeFilter='all';$('resultSearch').value='';
   if(incoming)incoming.checked=false;
   document.querySelectorAll('.filter').forEach(b=>b.classList.toggle('active',b.dataset.filter==='all'));
   baseUI();renderTable();
   $('resultCard').innerHTML=base.records.length?`<div class="result-empty"><div class="target-icon">${icon('check')}</div><h2>База готова к поиску</h2><p>Загружено товаров: ${format(base.records.length)}.<br>Отсканируйте серийный номер или загрузите список.</p></div>`:`<div class="result-empty"><div class="target-icon">${icon('box')}</div><h2>Подключите базу товаров</h2><p>Загрузите Excel или вставьте ссылку на Google Таблицу.<br>После подключения можно искать серийные номера.</p></div>`;
   showWorkflowStep(base.records.length?2:1);
-  persist('Загрузка базы');
+  persist(reason);
+}
+async function clearWorkspaceFiles() {
+  if(clearingFiles||booting)return false;
+  if(!confirm('Убрать загруженную базу палет, список магазинов и результаты из приложения? Исходные Excel на диске останутся. Текущую работу можно будет вернуть из «Истории».'))return false;
+  clearingFiles=true;$('clearFilesBtn').disabled=true;
+  try {
+    persist('Перед очисткой файлов');
+    if(!await LocalState.flush()){toast('Не удалось сохранить текущую работу. Файлы не очищены.');return false;}
+    incoming=null;clearTimeout(draftTimer);
+    $('batchInput').value='';$('scanInput').value='';$('batchCount').textContent='0 номеров';
+    setBase(initialBase({name:'База не подключена',sheet:SEED.sheet||'Скан товаров для опалечивания',rows:{},empty:true}),'Очистка файлов');
+    switchTab(false);
+    const saved=await LocalState.flush();
+    toast(saved?'Загруженные файлы убраны. Можно начать новую работу.':'Файлы убраны, но пустое состояние пока не удалось сохранить.');
+    return saved;
+  }finally{clearingFiles=false;renderIncomingUI();}
 }
 function showSource() {
   const duplicatePallets=[...new Set(base.groups.filter(g=>g.pallet && base.groups.filter(x=>x.pallet===g.pallet).length>1).map(g=>g.pallet))];
@@ -537,6 +559,7 @@ $('sortSelect').onchange=()=>setResultSort($('sortSelect').value);
 $('palletSortBtn').onclick=()=>setResultSort(resultSort==='asc'?'desc':'asc');
 $('step1Btn').onclick=() => showWorkflowStep(1);$('step2Btn').onclick=() => showWorkflowStep(2);$('stepNext').onclick=() => showWorkflowStep(2);$('changeBaseBtn').onclick=() => showWorkflowStep(1);
 $('checkIncomingBtn').onclick=runIncoming;
+$('clearFilesBtn').onclick=()=>void clearWorkspaceFiles();
 function scheduleDraft(){if(booting)return;clearTimeout(draftTimer);draftTimer=setTimeout(()=>persist('Черновик'),350);}
 $('scanInput').addEventListener('input',scheduleDraft);
 for(const id of ['step1Btn','step2Btn','stepNext','changeBaseBtn','singleTab','batchTab','theme'])$(id).addEventListener('click',scheduleDraft);

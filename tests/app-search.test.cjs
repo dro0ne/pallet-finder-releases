@@ -36,6 +36,18 @@ function sheetRows(xml){
   return [...xml.matchAll(/<row\b[^>]*>(.*?)<\/row>/gs)].map(row=>[...row[1].matchAll(/<t\b[^>]*>(.*?)<\/t>/gs)].map(cell=>decode(cell[1])));
 }
 
+test('loading an MVZ list immediately summarizes store networks before reconciliation',()=>{
+  const {run,element}=app();
+  run(`const rows={1:{0:'Наименование',1:'ИН',2:'СН',3:'МВЗ / статус',4:'Комментарий'},2:{0:'Scanner',2:'DEMO-SN-001',3:'13CTX379'},3:{0:'Terminal',2:'DEMO-SN-002',3:'X0URSM2M'},4:{0:'Other',2:'MISSING-001',3:'ПРОД'}};
+    const detected=Reconcile.guess(rows);const config=Reconcile.config(rows,detected.columns,detected.skipHeader,detected.headerRow);
+    setIncomingSource({name:'Demo.xlsx',sheet:'Sheet1',config,entries:Reconcile.parse(rows,config)});`);
+  assert.match(element('incomingInfo').textContent,/Перекрёсток — 1/);
+  assert.match(element('incomingInfo').textContent,/Ремонт — 1/);
+  assert.match(element('incomingInfo').textContent,/Не определено — 1/);
+  assert.equal(run('incoming.checked'),false);
+  run('runIncoming()');assert.match(element('resultsBody').innerHTML,/network-tag perek/);
+});
+
 test('batch table excludes old results and retains every real store and pallet',()=>{
   const {run,element}=app();
   run(`search(['UNRELATED-NUMBER']);activeFilter='missing';$('resultSearch').value='old filter';search(['sn: demo-sn-001','DEMO-SN-001','UNKNOWN-REQUEST'],true);`);

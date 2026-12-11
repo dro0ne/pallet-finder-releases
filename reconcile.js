@@ -4,14 +4,15 @@ const Reconcile = (() => {
   function role(value) {
     const h=header(value);
     if(/^(sn|сн|serial|serialnumber|серийник|сери[а-я]*(номер|номера)?(sn)?)$/u.test(h))return 'serial';
-    if(/^(sap|сап|sapмагазина|сапмагазина|sapкод|кодsap|кодмагазина|магазинsap|гдечислитсястатус|гдечислится|статус)$/.test(h))return 'sap';
+    if(/^(sap|сап|sapмагазина|сапмагазина|sapкод|кодsap|кодмагазина|магазинsap|мвз(?:статус|истатус)?|кодмвз|местовозникновениязатрат(?:статус)?|гдечислитсястатус|гдечислится|статус)$/.test(h))return 'sap';
     if(/^(комментарий|комментарии|примечание|примечания|comment|comments|note|notes)/.test(h))return 'note';
     if(/^(сеть|сетьнаправление|торговаясеть|network|chain)$/.test(h))return 'network';
     if(/^(название|наименование|товар|модель|name|product)/.test(h))return 'name';
     return '';
   }
+  const sapCode=value=>String(value??'').normalize('NFKC').toUpperCase().replace(/^\s*(?:SAP|САП)\s*[:№#]?\s*/u,'').replace(/[\s\u200B-\u200D\uFEFF]/g,'').replace(/[ХСМТУР]/g,c=>({'Х':'X','С':'C','М':'M','Т':'T','У':'Y','Р':'P'}[c]));
   function classifySap(value) {
-    const code=String(value??'').normalize('NFKC').toUpperCase().replace(/^\s*(?:SAP|САП)\s*[:№#]?\s*/u,'').replace(/[\s\u200B-\u200D\uFEFF]/g,'').replace(/[ХСМТУР]/g,c=>({'Х':'X','С':'C','М':'M','Т':'T','У':'Y','Р':'P'}[c]));
+    const code=sapCode(value);
     if(/^X0URSM2M(?:$|[\/;,])/u.test(code))return 'Ремонт';
     if(/^X0CTSM5U(?:$|[\/;,])/u.test(code)||code.startsWith('11')||code.startsWith('13CT'))return 'Перекрёсток';
     if(/^X0CTSM4M(?:$|[\/;,])/u.test(code)||code.startsWith('13'))return 'Пятёрочка';
@@ -45,6 +46,17 @@ const Reconcile = (() => {
     for(const [col,value] of Object.entries(values)){const r=role(value);if(r&&columns[r]===null)columns[r]=Number(col);}
     const all=[...new Set(Object.values(rows).flatMap(r=>Object.keys(r).map(Number)))].sort((a,b)=>a-b);
     if(columns.serial===null)columns.serial=all.length>=3?all[1]:all[0]??0;
+    if(detected!==undefined&&columns.sap===null) {
+      const reserved=new Set(Object.values(columns).filter(c=>c!==null));
+      const samples=rowNumbers.filter(r=>r>headerRow&&String(rows[r][columns.serial]??'').trim()).slice(0,200);
+      const candidates=all.filter(c=>!reserved.has(c)).filter(c=>{
+        const values=samples.map(r=>String(rows[r][c]??'').trim()).filter(Boolean);
+        const codeLike=v=>/^(?:(?:11|13)[A-Z]{2}[A-Z0-9]{2,}|X0(?:CTSM5U|CTSM4M|URSM2M))(?:$|[\/;,])/u.test(sapCode(v));
+        const recognized=values.filter(v=>codeLike(v)||/^(?:СПИС|ПРОД|НЕ\s*НАЙДЕН[АО]?)$/iu.test(v)).length;
+        return values.length>=2&&recognized>=2&&recognized/values.length>=.6&&values.some(codeLike);
+      });
+      if(candidates.length===1)columns.sap=candidates[0];
+    }
     if(!detected&&all.length>=3){columns.name=all[0];columns.sap=all[2];columns.note=all[3]??null;}
     return {headerRow,skipHeader:detected!==undefined,columns};
   }
