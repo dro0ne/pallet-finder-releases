@@ -174,6 +174,7 @@ function renderIncomingUI() {
   $('incomingInfo').textContent=incoming?`${format(incoming.entries.length)} строк · Лист: ${incoming.sheet} · SAP / статус: ${format(incoming.entries.filter(r=>r.sap).length)} · Примечания: ${format(incoming.entries.filter(r=>r.note).length)} · ${networkSummary(incoming.entries)}`:'Загрузите файл или вставьте ссылку на Google Таблицу.';
   $('checkIncomingBtn').disabled=!incoming?.entries.length||!base.records.length;
   $('clearFilesBtn').disabled=clearingFiles||!(base.records.length||base.payload.online||incoming||results.length||$('batchInput').value||$('scanInput').value);
+  $('clearIncomingBtn').disabled=clearingFiles||!(incoming||results.length||$('batchInput').value||$('scanInput').value);
   window.IncomingOnline?.changed();
 }
 function networkSummary(entries) {
@@ -470,6 +471,23 @@ async function clearWorkspaceFiles() {
     return saved;
   }finally{clearingFiles=false;renderIncomingUI();}
 }
+async function clearIncomingList() {
+  if(clearingFiles||booting)return false;
+  if(!confirm('Очистить список для проверки, результаты и введённые номера? База палет останется подключённой. Текущую проверку можно вернуть из «Истории».'))return false;
+  clearingFiles=true;renderIncomingUI();
+  try {
+    persist('Перед очисткой списка');
+    if(!await LocalState.flush()){toast('Не удалось сохранить текущую проверку. Список не очищен.');return false;}
+    incoming=null;results=[];resultQueries=null;lastQuery='';clearTimeout(draftTimer);
+    $('batchInput').value='';$('scanInput').value='';$('batchCount').textContent='0 номеров';
+    resetResultFilters();renderIncomingUI();renderTable();showWorkflowStep(2);
+    $('resultCard').innerHTML=`<div class="result-empty"><div class="target-icon">${icon('check')}</div><h2>Готово к новой проверке</h2><p>База палет сохранена. Загрузите новый список Excel или введите серийные номера.</p></div>`;
+    persist('Очистка списка проверки');
+    const saved=await LocalState.flush();
+    toast(saved?'Список очищен. База палет сохранена — можно проверить следующий файл.':'Список убран, но пустую проверку пока не удалось сохранить.');
+    return saved;
+  }finally{clearingFiles=false;renderIncomingUI();}
+}
 function showSource() {
   const duplicatePallets=[...new Set(base.groups.filter(g=>g.pallet && base.groups.filter(x=>x.pallet===g.pallet).length>1).map(g=>g.pallet))];
   $('sourceDetails').innerHTML=`<p style="margin-top:0;font-size:14px">${esc(base.payload.name)}<br><span style="color:var(--muted)">${esc(base.payload.sheet)}</span></p>${[['Товаров с серийными номерами',base.records.length],['С указанной палетой',base.assigned],['Без подписи палеты',base.records.length-base.assigned],['Повторяющихся серийников',base.duplicateKeys],['Пропущено заглушек NA / нет',base.placeholders]].map(([label,n])=>`<div class="source-stat"><span>${label}</span><b>${format(n)}</b></div>`).join('')}<p class="source-notes">${duplicatePallets.length?`Повторяются номера палет: ${duplicatePallets.join(', ')}. При поиске показываются сотрудник, столбцы и ячейка, чтобы различать блоки.\n\n`:''}Товары после последней подписи «ПАЛЕТ … ⬆» не получают номер автоматически. Их место нужно уточнить.\n\nВ исходной книге есть похожий лист-копия. В поиск включён только выбранный лист.</p>`;
@@ -560,6 +578,7 @@ $('palletSortBtn').onclick=()=>setResultSort(resultSort==='asc'?'desc':'asc');
 $('step1Btn').onclick=() => showWorkflowStep(1);$('step2Btn').onclick=() => showWorkflowStep(2);$('stepNext').onclick=() => showWorkflowStep(2);$('changeBaseBtn').onclick=() => showWorkflowStep(1);
 $('checkIncomingBtn').onclick=runIncoming;
 $('clearFilesBtn').onclick=()=>void clearWorkspaceFiles();
+$('clearIncomingBtn').onclick=()=>void clearIncomingList();
 function scheduleDraft(){if(booting)return;clearTimeout(draftTimer);draftTimer=setTimeout(()=>persist('Черновик'),350);}
 $('scanInput').addEventListener('input',scheduleDraft);
 for(const id of ['step1Btn','step2Btn','stepNext','changeBaseBtn','singleTab','batchTab','theme'])$(id).addEventListener('click',scheduleDraft);

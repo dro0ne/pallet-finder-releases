@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="app-version" content="2.2.5">
+<meta name="app-version" content="2.2.6">
 <title>Поиск палет · Склад</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23122030'/%3E%3Cpath d='M10 15l14-7 14 7v17l-14 8-14-8zM10 15l14 8 14-8M24 23v17' fill='none' stroke='%237ce0b8' stroke-width='3'/%3E%3C/svg%3E">
 <style>:root{color-scheme:dark;--bg:#0a111b;--panel:#111d2b;--panel2:#142232;--field:#0b1521;--ink:#eef3fa;--muted:#97a9be;--border:#263548;--accent:#7ce0b8;--accent-ink:#082b20;--blue:#8ebeff;--warn:#ffd28a;--red:#ff9ba5;--shadow:0 12px 35px #00000014}
@@ -65,6 +65,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 
 /* Network colours are independent from the amber serial-difference warnings. */
 .network-tag{display:inline-block;padding:4px 9px;border-radius:6px;border:1px solid currentColor;font-size:13px;font-weight:600;white-space:nowrap}
+@media(max-width:790px){.incoming-card .source-actions{max-width:100%}}
 .network-tag.perek,.sap-cell.perek{color:#65d99b;background:color-mix(in srgb,#25b865 10%,var(--panel))}
 .network-tag.five,.sap-cell.five{color:#ff9790;background:color-mix(in srgb,#ef5145 10%,var(--panel))}
 .network-tag.repair,.sap-cell.repair{color:#8fbdff;background:color-mix(in srgb,#508ee6 10%,var(--panel))}
@@ -91,7 +92,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
   <div class="header-right"><span class="offline" id="connectionBadge"><span></span><b>Локальная база</b></span><button id="workspaceHistoryBtn" class="button history-open" disabled>История</button><button id="appUpdateBtn" class="button update-btn" aria-label="Обновление приложения" title="Обновление приложения"><svg><use href="#download"/></svg><span>Обновление</span></button><button id="theme" class="icon-btn" aria-label="Переключить тему" title="Переключить тему"><svg><use href="#sun"/></svg></button><button id="helpBtn" class="icon-btn" aria-label="Инструкция" title="Инструкция">?</button></div>
 </header>
 <main>
-  <div class="page-heading"><div><div class="eyebrow">СКЛАД И МАГАЗИНЫ · 2.2</div><h1>Сверка серийников <span>и магазинов</span></h1><p>Загрузите базу палет, затем список товаров с SAP и примечаниями.</p></div><button id="clearFilesBtn" class="button" disabled>Очистить файлы</button></div>
+  <div class="page-heading"><div><div class="eyebrow">СКЛАД И МАГАЗИНЫ · 2.2</div><h1>Сверка серийников <span>и магазинов</span></h1><p>Загрузите базу палет, затем список товаров с SAP и примечаниями.</p></div><button id="clearFilesBtn" class="button" disabled>Очистить всё</button></div>
   <nav class="workflow-nav" aria-label="Шаги сверки"><button id="step1Btn" class="workflow-step active" aria-current="step"><b>1</b><span>Загрузка базы палет<small>Excel или Google Таблица</small></span></button><button id="step2Btn" class="workflow-step"><b>2</b><span>Проверка и сведение<small>SN, SAP магазина и примечания</small></span></button></nav>
   <div id="step1Panel"><section class="step-heading"><div><h2>База расположения товаров</h2><p>Таблица с серийными номерами и подписями «ПАЛЕТ … ⬆».</p></div><div class="source-actions"><button id="googleBtn" class="primary">Google Таблица</button><button id="baseBtn" class="button"><svg><use href="#upload"/></svg>Загрузить Excel</button></div></section>
   <section class="base-bar" aria-label="Текущая база"><div class="file-icon">X</div><div class="base-info"><b id="baseName"></b><span id="baseSheet"></span></div><div class="base-meta"><b id="baseCount"></b><span id="saveState">Исходная база</span></div><button id="sourceBtn" class="text-btn">О базе</button></section>
@@ -99,7 +100,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
   <div class="step-explanation card"><h3>Как читается база</h3><p>Пары столбцов «Наименование / SN» обрабатываются отдельно. Подпись «ПАЛЕТ N ⬆» относится к товарам выше неё. После загрузки переходите к списку магазинов.</p><button id="stepNext" class="primary" disabled>Перейти к проверке</button></div></div>
   <div id="storageWarning" class="notice warning" hidden></div>
   <div id="step2Panel" hidden><div class="second-base"><span id="secondBaseName"></span><button id="changeBaseBtn" class="text-btn">Изменить базу</button></div>
-  <section class="incoming-card card"><div class="section-heading"><div><h2>Список для сверки</h2><p>Наименование · SN · Где числится/статус · Комментарий</p></div><div class="source-actions"><button id="incomingGoogleBtn" class="button">Google Таблица</button><button id="serialFileBtn" class="button"><svg><use href="#upload"/></svg>Загрузить Excel</button></div></div><div class="incoming-body"><div><b id="incomingName">Список ещё не загружен</b><p id="incomingInfo">Загрузите файл или вставьте ссылку на Google Таблицу.</p><p class="incoming-legend">11… и 13CT… — Перекрёсток · остальные 13… — Пятёрочка · X0URSM2M — Ремонт. Статус и комментарий сохраняются без изменений.</p></div><button id="checkIncomingBtn" class="primary" disabled>Сверить серийники и магазины</button></div><div id="incomingOnlineBar" class="incoming-online" hidden><span id="incomingOnlineState"></span><label class="auto-refresh"><input id="incomingAuto" type="checkbox">Обновлять каждую минуту</label><button id="incomingRefresh" class="button">Обновить список</button><button id="incomingDisconnect" class="text-btn">Отключить обновление</button><p id="incomingOnlineError" class="online-error" hidden></p></div></section>
+  <section class="incoming-card card"><div class="section-heading"><div><h2>Список для сверки</h2><p>Наименование · SN · Где числится/статус · Комментарий</p></div><div class="source-actions"><button id="incomingGoogleBtn" class="button">Google Таблица</button><button id="serialFileBtn" class="button"><svg><use href="#upload"/></svg>Загрузить Excel</button><button id="clearIncomingBtn" class="button" disabled>Очистить список</button></div></div><div class="incoming-body"><div><b id="incomingName">Список ещё не загружен</b><p id="incomingInfo">Загрузите файл или вставьте ссылку на Google Таблицу.</p><p class="incoming-legend">11… и 13CT… — Перекрёсток · остальные 13… — Пятёрочка · X0URSM2M — Ремонт. Статус и комментарий сохраняются без изменений.</p></div><button id="checkIncomingBtn" class="primary" disabled>Сверить серийники и магазины</button></div><div id="incomingOnlineBar" class="incoming-online" hidden><span id="incomingOnlineState"></span><label class="auto-refresh"><input id="incomingAuto" type="checkbox">Обновлять каждую минуту</label><button id="incomingRefresh" class="button">Обновить список</button><button id="incomingDisconnect" class="text-btn">Отключить обновление</button><p id="incomingOnlineError" class="online-error" hidden></p></div></section>
   <section class="workspace">
     <div class="input-panel card">
       <div class="tabs" role="tablist" aria-label="Способ поиска"><button class="tab active" role="tab" id="singleTab" aria-selected="true" aria-controls="singlePanel"><svg><use href="#scan"/></svg>Сканировать</button><button class="tab" role="tab" id="batchTab" aria-selected="false" aria-controls="batchPanel"><svg><use href="#upload"/></svg>Список серийников</button></div>
@@ -651,6 +652,7 @@ function renderIncomingUI() {
   $('incomingInfo').textContent=incoming?`${format(incoming.entries.length)} строк · Лист: ${incoming.sheet} · SAP / статус: ${format(incoming.entries.filter(r=>r.sap).length)} · Примечания: ${format(incoming.entries.filter(r=>r.note).length)} · ${networkSummary(incoming.entries)}`:'Загрузите файл или вставьте ссылку на Google Таблицу.';
   $('checkIncomingBtn').disabled=!incoming?.entries.length||!base.records.length;
   $('clearFilesBtn').disabled=clearingFiles||!(base.records.length||base.payload.online||incoming||results.length||$('batchInput').value||$('scanInput').value);
+  $('clearIncomingBtn').disabled=clearingFiles||!(incoming||results.length||$('batchInput').value||$('scanInput').value);
   window.IncomingOnline?.changed();
 }
 function networkSummary(entries) {
@@ -947,6 +949,23 @@ async function clearWorkspaceFiles() {
     return saved;
   }finally{clearingFiles=false;renderIncomingUI();}
 }
+async function clearIncomingList() {
+  if(clearingFiles||booting)return false;
+  if(!confirm('Очистить список для проверки, результаты и введённые номера? База палет останется подключённой. Текущую проверку можно вернуть из «Истории».'))return false;
+  clearingFiles=true;renderIncomingUI();
+  try {
+    persist('Перед очисткой списка');
+    if(!await LocalState.flush()){toast('Не удалось сохранить текущую проверку. Список не очищен.');return false;}
+    incoming=null;results=[];resultQueries=null;lastQuery='';clearTimeout(draftTimer);
+    $('batchInput').value='';$('scanInput').value='';$('batchCount').textContent='0 номеров';
+    resetResultFilters();renderIncomingUI();renderTable();showWorkflowStep(2);
+    $('resultCard').innerHTML=`<div class="result-empty"><div class="target-icon">${icon('check')}</div><h2>Готово к новой проверке</h2><p>База палет сохранена. Загрузите новый список Excel или введите серийные номера.</p></div>`;
+    persist('Очистка списка проверки');
+    const saved=await LocalState.flush();
+    toast(saved?'Список очищен. База палет сохранена — можно проверить следующий файл.':'Список убран, но пустую проверку пока не удалось сохранить.');
+    return saved;
+  }finally{clearingFiles=false;renderIncomingUI();}
+}
 function showSource() {
   const duplicatePallets=[...new Set(base.groups.filter(g=>g.pallet && base.groups.filter(x=>x.pallet===g.pallet).length>1).map(g=>g.pallet))];
   $('sourceDetails').innerHTML=`<p style="margin-top:0;font-size:14px">${esc(base.payload.name)}<br><span style="color:var(--muted)">${esc(base.payload.sheet)}</span></p>${[['Товаров с серийными номерами',base.records.length],['С указанной палетой',base.assigned],['Без подписи палеты',base.records.length-base.assigned],['Повторяющихся серийников',base.duplicateKeys],['Пропущено заглушек NA / нет',base.placeholders]].map(([label,n])=>`<div class="source-stat"><span>${label}</span><b>${format(n)}</b></div>`).join('')}<p class="source-notes">${duplicatePallets.length?`Повторяются номера палет: ${duplicatePallets.join(', ')}. При поиске показываются сотрудник, столбцы и ячейка, чтобы различать блоки.\n\n`:''}Товары после последней подписи «ПАЛЕТ … ⬆» не получают номер автоматически. Их место нужно уточнить.\n\nВ исходной книге есть похожий лист-копия. В поиск включён только выбранный лист.</p>`;
@@ -1037,6 +1056,7 @@ $('palletSortBtn').onclick=()=>setResultSort(resultSort==='asc'?'desc':'asc');
 $('step1Btn').onclick=() => showWorkflowStep(1);$('step2Btn').onclick=() => showWorkflowStep(2);$('stepNext').onclick=() => showWorkflowStep(2);$('changeBaseBtn').onclick=() => showWorkflowStep(1);
 $('checkIncomingBtn').onclick=runIncoming;
 $('clearFilesBtn').onclick=()=>void clearWorkspaceFiles();
+$('clearIncomingBtn').onclick=()=>void clearIncomingList();
 function scheduleDraft(){if(booting)return;clearTimeout(draftTimer);draftTimer=setTimeout(()=>persist('Черновик'),350);}
 $('scanInput').addEventListener('input',scheduleDraft);
 for(const id of ['step1Btn','step2Btn','stepNext','changeBaseBtn','singleTab','batchTab','theme'])$(id).addEventListener('click',scheduleDraft);

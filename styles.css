@@ -56,6 +56,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 
 /* Network colours are independent from the amber serial-difference warnings. */
 .network-tag{display:inline-block;padding:4px 9px;border-radius:6px;border:1px solid currentColor;font-size:13px;font-weight:600;white-space:nowrap}
+@media(max-width:790px){.incoming-card .source-actions{max-width:100%}}
 .network-tag.perek,.sap-cell.perek{color:#65d99b;background:color-mix(in srgb,#25b865 10%,var(--panel))}
 .network-tag.five,.sap-cell.five{color:#ff9790;background:color-mix(in srgb,#ef5145 10%,var(--panel))}
 .network-tag.repair,.sap-cell.repair{color:#8fbdff;background:color-mix(in srgb,#508ee6 10%,var(--panel))}
