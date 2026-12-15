@@ -27,6 +27,10 @@ jobs:
           if ((git rev-parse HEAD) -ne $env:RELEASE_COMMIT) { throw 'Unexpected release commit' }
           node --test (Get-ChildItem tests/*.test.cjs).FullName
           if ($LASTEXITCODE) { throw 'JavaScript tests failed' }
+          # Use a normal path for temporary test files instead of runneradmin's 8.3 alias.
+          $env:TMPDIR = $env:RUNNER_TEMP
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
           python -B -m unittest discover -s tests -p "test_*.py"
       - name: Build Windows EXE without user data
         run: |
