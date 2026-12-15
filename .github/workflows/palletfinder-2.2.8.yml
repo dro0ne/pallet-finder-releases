@@ -1,0 +1,81 @@
+name: Build and verify PalletFinder 2.2.8
+on:
+  push:
+    branches: ['release/palletfinder-2.2.8']
+permissions:
+  contents: write
+concurrency: palletfinder-release-2-2-8
+jobs:
+  package:
+    if: github.repository == 'dro0ne/pallet-finder-releases'
+    runs-on: windows-2022
+    timeout-minutes: 14
+    env:
+      RELEASE_COMMIT: '5ac467a278c96a4b281dbc4d30609f915dadc4df'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Test exports, matching, state and updates
+        run: |
+          if ((git rev-parse HEAD) -ne $env:RELEASE_COMMIT) { throw 'Unexpected release commit' }
+          node --test (Get-ChildItem tests/*.test.cjs).FullName
+          if ($LASTEXITCODE) { throw 'JavaScript tests failed' }
+          python -B -m unittest discover -s tests -p "test_*.py"
+      - name: Build Windows EXE without user data
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-build.txt
+          if ($LASTEXITCODE) { throw 'Unable to install build tools' }
+          python -B build.py
+          if ($LASTEXITCODE) { throw 'Unable to generate HTML' }
+          git diff --exit-code --ignore-space-at-eol -- 'Поиск палет.html'
+          if ($LASTEXITCODE) { throw 'Inline HTML differs from tested sources' }
+          python -m PyInstaller --noconfirm PalletFinder.spec
+      - name: Verify the packaged version, resources and local storage
+        run: |
+          $file = Get-Item -LiteralPath 'dist/PalletFinder.exe'
+          if ($file.VersionInfo.ProductVersion -ne '2.2.8' -or $file.Length -gt 50MB) { throw 'Invalid executable' }
+          $check = Start-Process -FilePath $file.FullName -ArgumentList '--self-check','exe-check.json' -WindowStyle Hidden -PassThru -Wait
+          if ($check.ExitCode -ne 0) { throw 'Self check failed' }
+          $info = Get-Content -Raw -LiteralPath 'exe-check.json' | ConvertFrom-Json
+          $info | ConvertTo-Json
+          if ($info.version -ne '2.2.8' -or !$info.frozen -or !$info.google_module_bundled -or !$info.local_history_module_bundled -or !$info.local_history_writable -or !$info.profile_writable) { throw 'Self check incomplete' }
+          if ($info.html_sha256 -ne (Get-FileHash -LiteralPath 'Поиск палет.html').Hash) { throw 'Packaged HTML mismatch' }
+          $hash = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+          "$hash  PalletFinder.exe" | Set-Content -Encoding ascii -LiteralPath 'SHA256SUMS-v228.txt'
+          Write-Host "PalletFinder.exe SHA256 $hash"
+      - name: Verify the draft assets and publish version 2.2.8
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          $latest = gh api "repos/$repo/releases/latest" --jq .tag_name
+          $head = gh api "repos/$repo/git/ref/heads/main" --jq .object.sha
+          if ($latest -ne 'v2.2.7' -or $head -notin @('1a07b5c899474c2899bcf0cde0be6939d61d8069', $env:RELEASE_COMMIT)) { throw 'Upstream changed, check before publishing' }
+          @'
+          В Excel и в таблице результатов одинаковые строки на одной палете теперь объединяются. В графе «Найдено / нет» будет видно, где обнаружен повтор и сколько раз встречается запись.
+          
+          - «Дубль в базе» и «Дубль в списке» считаются отдельно. На листе «Подробности» остаются адреса всех исходных ячеек.
+          - Разные палеты, сотрудники, модели, магазины и комментарии остаются отдельными пронумерованными вариантами.
+          - Похожий номер с другим количеством начальных нулей получает пометку «Возможный дубль», если в выгрузке есть точное совпадение. Нули сохраняются.
+          
+          Чтобы получить исправленный файл, после обновления нажмите «Скачать Excel» ещё раз. Исходные таблицы и журнал не меняются.
+          '@ | Set-Content -Encoding utf8 -LiteralPath 'release-notes.txt'
+          gh release create v2.2.8 ./dist/PalletFinder.exe ./SHA256SUMS-v228.txt --draft --target $env:RELEASE_COMMIT --title '2.2.8 — Excel без повторяющихся строк' --notes-file release-notes.txt
+          if ($LASTEXITCODE) { throw 'Draft creation failed' }
+          $drafts = gh api "repos/$repo/releases" | ConvertFrom-Json
+          $draft = $drafts | Where-Object { $_.tag_name -eq 'v2.2.8' -and $_.draft }
+          if (!$draft -or $draft.target_commitish -ne $env:RELEASE_COMMIT -or $draft.assets.Count -ne 2) { throw 'Unexpected release draft' }
+          foreach ($path in @('dist/PalletFinder.exe','SHA256SUMS-v228.txt')) {
+            $file = Get-Item -LiteralPath $path
+            $asset = $draft.assets | Where-Object { $_.name -eq $file.Name }
+            $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+            if ($asset.state -ne 'uploaded' -or $asset.digest -ne $digest -or $asset.size -ne $file.Length) { throw "Asset mismatch: $path" }
+          }
+          gh release edit v2.2.8 --draft=false --latest
