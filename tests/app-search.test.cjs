@@ -220,3 +220,94 @@ test('exact serials with real leading zeros win and fallback works when zeros ar
   assert.equal(run("lookup('ABC12345').matches[0].difference.storedLength"),2);
   assert.equal(run("lookup('ABC12346').kind"),'missing');
 });
+
+test('Excel and the table collapse equal pallet records and flag a leading-zero suggestion without losing cells',async()=>{
+  const {run,element}=app();
+  run(`base=parseBase({name:'Demo',sheet:'Base',rows:{
+      1:{2:'Employee'},2:{2:'Model',3:'SN'},7:{2:'Printer',3:'123456789012'},8:{3:'123456789012'},10:{2:'ПАЛЕТА 11'}}});
+    setIncomingSource({name:'Demo',sheet:'Stores',entries:[
+      {query:'123456789012',name:'Register',cell:'C11',sap:'11CT0001'},
+      {query:'00123456789012',name:'Printer',cell:'C12',sap:'11CT0001'}]});
+    runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
+  assert.equal(run('tableRows.length'),2);
+  assert.match(element('resultsBody').innerHTML,/Дубль в базе ×2/);
+  assert.match(element('resultsBody').innerHTML,/Возможный дубль номера 123456789012/);
+  assert.equal(run("base.records.map(r=>r.cell).join(',')"),'D7,D8');
+  assert.equal(run('results[0].matches.length'),2);
+  const files=await workbookFiles(run('exported'));
+  for(const [sheet,cell,status] of [[1,6,5],[2,5,6]]) {
+    const rows=sheetRows(files['xl/worksheets/sheet'+sheet+'.xml']).slice(1);
+    assert.equal(rows.length,2);
+    const exact=rows.find(row=>row[0]==='123456789012'),near=rows.find(row=>row[0]==='00123456789012');
+    assert.equal(exact[cell],'D7, D8');assert.equal(near[cell],'D7, D8');
+    assert.match(exact[status],/Дубль в базе ×2/);
+    assert.doesNotMatch(exact[status],/Возможный дубль|Вариант/);
+    assert.match(near[status],/начальных нулях/);
+    assert.match(near[status],/Возможный дубль номера 123456789012/);
+    if(sheet===2){assert.equal(exact[10],'C7');assert.equal(exact[17],'C11');assert.equal(near[17],'C12');}
+  }
+  run("search(['00123456789012'],true);exportXlsx()");
+  assert.doesNotMatch((await workbookFiles(run('exported')))['xl/worksheets/sheet1.xml'],/Возможный дубль/);
+});
+
+test('repeated inputs and base cells are counted independently in the journal and batch export',async()=>{
+  const {run}=app();
+  run(`base=parseBase({name:'Demo',sheet:'Base',rows:{
+      1:{0:'Model',1:'SN'},2:{0:'Printer',1:'DEMO-SN-001'},3:{0:'Printer',1:'DEMO-SN-001'},4:{0:'ПАЛЕТ 2'}}});
+    setIncomingSource({name:'Demo',sheet:'Stores',entries:[
+      {query:'DEMO-SN-001',sap:'11CT0001',note:'A',cell:'C3'},
+      {query:'sn: demo-sn-001',sap:'11CT0001',note:'A',cell:'C4'},
+      {query:'DEMO-SN-001',sap:'11CT0001',note:'A',cell:'C5'}]});
+    runIncoming();download=blob=>globalThis.exported=blob;`);
+  for(const batch of [false,true]) {
+    if(batch)run("search(['DEMO-SN-001','DEMO-SN-001'],true)");
+    run('applyWorkspace(workspaceState());renderTable();exportXlsx()');
+    assert.equal(run('tableRows.length'),1);
+    assert.equal(run('incoming.entries.length'),3);
+    const files=await workbookFiles(run('exported'));
+    const summary=sheetRows(files['xl/worksheets/sheet1.xml']),details=sheetRows(files['xl/worksheets/sheet2.xml']);
+    assert.equal(summary.length,2);assert.equal(details.length,2);
+    assert.equal(summary[1][6],'B2, B3');
+    assert.deepEqual(details[1][17].split(', ').sort(),['C3','C4','C5']);
+    for(const text of [summary[1][5],details[1][6]]) {
+      assert.match(text,/Дубль в базе ×2/);
+      assert.match(text,/Дубль в списке ×3/);
+    }
+    if(batch)assert.equal(sheetRows(files['xl/worksheets/sheet3.xml']).length,2);
+    else assert.equal(files['xl/worksheets/sheet3.xml'],undefined);
+  }
+});
+
+test('different models, staff, stores, comments and real zero-prefixed numbers remain distinct variants',async()=>{
+  const {run}=app();
+  run(`base=parseBase({name:'Demo',sheet:'Base',rows:{
+      1:{0:'Team A',2:'Team B'},2:{0:'Model',1:'SN',2:'Model',3:'SN'},
+      3:{0:'Printer',1:'12345678',2:'Printer',3:'12345678'},
+      4:{0:'Register',1:'12345678'},5:{0:'Printer',1:'0012345678'},6:{0:'ПАЛЕТА 11',2:'ПАЛЕТА 11'}}});
+    setIncomingSource({name:'Demo',sheet:'Stores',entries:[
+      {query:'12345678',sap:'11CT0001',note:'A'},{query:'12345678',sap:'11CT0001',note:'B'},
+      {query:'12345678',sap:'11CT0002',note:'A'},{query:'0012345678',sap:'11CT0001',note:'A'}]});
+    runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
+  const files=await workbookFiles(run('exported')),rows=sheetRows(files['xl/worksheets/sheet1.xml']).slice(1);
+  assert.equal(rows.length,10);
+  const variants=rows.filter(r=>r[0]==='12345678');
+  assert.equal(new Set(variants.map(r=>JSON.stringify(r.slice(2,5)))).size,9);
+  variants.forEach((r,i)=>assert.match(r[5],new RegExp('Вариант '+(i+1)+' из 9')));
+  assert.equal(rows.find(r=>r[0]==='0012345678')[5],'Найден');
+  assert.doesNotMatch(files['xl/worksheets/sheet1.xml'],/дубль/i);
+});
+
+test('missing numbers keep distinct notes and duplicate source addresses without changing filters or order',async()=>{
+  const {run}=app();
+  run(`setIncomingSource({name:'Demo',sheet:'Stores',entries:[
+    {query:'UNKNOWN',note:'x',cell:'A2'},{query:'UNKNOWN',note:'x',cell:'A3'},
+    {query:'UNKNOWN',note:'y',cell:'A4'},{query:'DEMO-SN-001'}]});
+    resultSort='desc';runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
+  const files=await workbookFiles(run('exported')),rows=sheetRows(files['xl/worksheets/sheet2.xml']).slice(1);
+  assert.deepEqual(rows.map(r=>r[1]),['8','2','','']);
+  const missing=rows.find(r=>r[16]==='x');
+  assert.deepEqual(missing[17].split(', ').sort(),['A2','A3']);
+  assert.match(missing[6],/Дубль в списке ×2/);
+  run("activeFilter='missing';renderTable()");
+  assert.equal(run('tableRows.length'),2);
+});

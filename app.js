@@ -243,13 +243,70 @@ function networkBadge(input) {
   const info=Reconcile.networkInfo(input);
   return `<span class="network-tag ${info.kind}" title="${esc(info.source)}">${esc(info.name||'Не определено')}</span>${input&&info.name?`<span class="dim network-source">${esc(info.source)}</span>`:''}`;
 }
-function orderedRows(list,order=resultSort) {
-  const rows=[...list].reverse().flatMap(original=>(original.inputOptions?.length?original.inputOptions:[original.input]).flatMap(input=>{const result={...original,input};return (result.matches.length?result.matches:[null]).map(record=>({result,record}));}));
-  return SerialMatch.sortRows(rows,order);
+// Group the two sources separately before pairing stores with base records.
+// The saved journal and the lookup indexes must retain all original positions.
+function groupOccurrences(items,key) {
+  const groups=new Map();
+  for(const item of items) {
+    const id=JSON.stringify(key(item));
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(item);
+  }
+  return [...groups.values()];
 }
-function resultRow({result,record:r}) {
+function sourceCells(items,field='cell') {
+  return [...new Set(items.map(item=>item?.[field]).filter(Boolean))].join(', ');
+}
+function distinctMatches(matches) {
+  if(matches.length<2)return matches;
+  const groups=groupOccurrences(matches,r=>[r.key,r.pallet,r.owner,r.pair,r.model]);
+  return groups.map(group=>{
+    const first=group[0];
+    if(group.length===1)return first;
+    const inherited=group.filter(r=>r.inherited);
+    return {...first,occurrences:group.length,cell:sourceCells(group),marker:sourceCells(group,'marker'),
+      inherited:!!inherited.length,modelCell:sourceCells(inherited,'modelCell')};
+  });
+}
+function orderedRows(list,order=resultSort) {
+  const contexts=[];
+  for(const result of [...list].reverse()) {
+    for(const input of result.inputOptions?.length?result.inputOptions:[result.input]) {
+      contexts.push({result,input,key:normalize(result.query)});
+    }
+  }
+  const groups=groupOccurrences(contexts,({key,input:i})=>[key,i?.name,i?.sap,i?.network,i?.note,i?.file,i?.sheet]);
+  const rows=[],matchesByKey=new Map(),totals=new Map(),exactKeys=new Set();
+  for(const group of groups) {
+    const {result:original,input:first,key}=group[0];
+    if(!matchesByKey.has(key))matchesByKey.set(key,distinctMatches(original.matches));
+    const matches=matchesByKey.get(key);
+    const input=group.length===1?first:{...first,cell:sourceCells(group.map(c=>c.input))};
+    const result={...original,input,matches};
+    if(matches.length&&!result.fuzzy&&!result.relaxed)exactKeys.add(key);
+    for(const record of matches.length?matches:[null]) {
+      totals.set(key,(totals.get(key)||0)+1);
+      rows.push({result,record,key,inputCount:group.length});
+    }
+  }
+  const sorted=SerialMatch.sortRows(rows,order),positions=new Map();
+  for(const row of sorted) {
+    const {key,record,inputCount}=row,notes=[];
+    if(record?.occurrences>1)notes.push(`Дубль в базе ×${record.occurrences}`);
+    if(inputCount>1)notes.push(`Дубль в списке ×${inputCount}`);
+    if(record?.difference?.type==='leadingZeros'&&exactKeys.has(record.key))notes.push(`Возможный дубль номера ${record.serial}`);
+    if(totals.get(key)>1) {
+      const index=(positions.get(key)||0)+1;
+      positions.set(key,index);
+      notes.push(`Вариант ${index} из ${totals.get(key)}`);
+    }
+    row.notice=notes.join(' · ');
+  }
+  return sorted;
+}
+function resultRow({result,record:r,notice}) {
   const input=result.input,network=Reconcile.networkInfo(input).name;
-  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${result.matches.length>1?`<span class="dim">${result.matches.length} вариантов</span>`:''}${input?.cell?`<span class="dim">Список: ${esc(input.cell)}</span>`:''}</td><td>${Number.isFinite(r?.pallet)?`<span class="pallet-tag ${result.fuzzy?'suggested':''}">${result.fuzzy?'Возможно: ':''}Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell ${Reconcile.networkInfo(input).kind}">${esc(input?.sap||'—')}</td><td>${networkBadge(input)}</td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
+  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${notice?`<span class="dim row-notice">${esc(notice)}</span>`:''}${input?.cell?`<span class="dim">Список: ${esc(input.cell)}</span>`:''}</td><td>${Number.isFinite(r?.pallet)?`<span class="pallet-tag ${result.fuzzy?'suggested':''}">${result.fuzzy?'Возможно: ':''}Палета ${r.pallet}</span>`:`<span style="color:var(--${r?'warn':'muted'})">${r?'Не указана':'—'}</span>`}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell ${Reconcile.networkInfo(input).kind}">${esc(input?.sap||'—')}</td><td>${networkBadge(input)}</td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
 }
 let tableRows=[],tableLoaded=0,tableSerials=0,tableScrollFrame=0;
 function updateTableNavigation() {
@@ -517,12 +574,14 @@ function exportXlsx() {
   const summary=[['Серийник','Палет','Название оборудования','Магазин / ремонт','Сотрудник','Найдено / нет','Ячейка']];
   const data=[['Запрос','Палета','Товар / модель в базе','Сотрудник','Столбцы','Ячейка Excel','Результат','Номер в базе','Лист базы','Подпись палеты','Модель из ячейки','Расхождение без SN, пробелов и разделителей','Позиция расхождения','Название из списка','SAP магазина / статус','Сеть / направление','Примечание из комментария','Ячейка списка','Источник списка']];
   for(const [col,field] of [[0,'serial'],[13,'name'],[14,'sap'],[15,'network'],[16,'note']])data[0][col]=titles[field]||fieldTitles[field];
-  for(const {result,record:r} of outputRows){
+  for(const {result,record:r,notice} of outputRows){
     const input=result.input,network=Reconcile.networkInfo(input).name;
     const location=[network||'Не определено',input?.sap,input?.note].filter(Boolean).join('\n');
     const status=!result.matches.length?'Не найден':result.fuzzy?'Похожий номер — проверить':result.kind==='review'?'Найден — проверить':'Найден';
-    summary.push([result.query,r?.pallet??(r?'Не указана':''),r?.model||input?.name||'',location,r?.owner||'',result.reason===status?status:`${status}: ${result.reason}`,r?.cell||'']);
-    data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',result.reason,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'',r?.difference?differenceText(r.difference):'',r?.difference?r.difference.position+1:'',input?.name||'',input?.sap||'',network,input?.note||'',input?.cell||'',input?[input.file,input.sheet].filter(Boolean).join(' · '):'']);
+    const details=[result.reason,notice].filter(Boolean).join('\n');
+    const outcome=[result.reason===status?status:`${status}: ${result.reason}`,notice].filter(Boolean).join('\n');
+    summary.push([result.query,r?.pallet??(r?'Не указана':''),r?.model||input?.name||'',location,r?.owner||'',outcome,r?.cell||'']);
+    data.push([result.query,r?.pallet??'',r?.model??'',r?.owner??'',r?.pair??'',r?.cell??'',details,r?.serial??'',base.payload.sheet,r?.marker??'',r?.inherited?r.modelCell:'',r?.difference?differenceText(r.difference):'',r?.difference?r.difference.position+1:'',input?.name||'',input?.sap||'',network,input?.note||'',input?.cell||'',input?[input.file,input.sheet].filter(Boolean).join(' · '):'']);
   }
   const sheet=(rows,widths,networkColumn)=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((width,c)=>`<col min="${c+1}" max="${c+1}" width="${width}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((row,i)=>`<row r="${i+1}">${row.map((v,c)=>`<c r="${columnName(c)}${i+1}" s="${i===0?2:c===networkColumn?({'Перекрёсток':3,'Пятёрочка':4,'Ремонт':5,'Чижик':6}[Reconcile.networkInfo(outputRows[i-1].result.input).name]||(outputRows[i-1].result.fuzzy?1:0)):outputRows[i-1].result.fuzzy?1:0}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData><autoFilter ref="A1:${columnName(rows[0].length-1)}${rows.length}"/></worksheet>`;
   const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="8"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD6F0DF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFDAD6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E8FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9DDF7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="7" borderId="0" xfId="0" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
@@ -549,6 +608,8 @@ function exportXlsx() {
   }
   const blob=zipStored(files);
   download(blob,`Палеты — результаты ${new Date().toLocaleDateString('ru-RU')}.xlsx`);
+  const merged=outputRows.filter(row=>row.inputCount>1||row.record?.occurrences>1).length;
+  if(merged)toast(`В Excel строк: ${format(outputRows.length)}. Из них с объединёнными дублями: ${format(merged)}.`);
 }
 function zipStored(files) {
   const enc=new TextEncoder(), chunks=[], central=[];let offset=0;
