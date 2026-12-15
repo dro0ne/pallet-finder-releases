@@ -10,7 +10,7 @@ import threading
 import time
 from urllib.request import Request,urlopen
 
-CURRENT_VERSION='2.2.8'
+CURRENT_VERSION='2.2.9'
 REPO='dro0ne/pallet-finder-releases'
 MAX_EXE=50*1024*1024
 _cache=None
@@ -45,22 +45,28 @@ def latest(force=False):
     _checked=time.time();return dict(_cache)
 
 
-def stage(info):
+def stage(info, progress=None):
     if not info.get('available') or version(info['latestVersion'])<=version(CURRENT_VERSION):raise ValueError('Установлена актуальная версия.')
     if info['url']!=f'https://github.com/{REPO}/releases/download/v{info["latestVersion"]}/PalletFinder.exe':raise ValueError('Некорректный адрес обновления.')
     if not re.fullmatch('[a-f0-9]{64}',info['sha256']):raise ValueError('Нет контрольной суммы обновления.')
     target=directory()/'updates'/info['latestVersion']/'PalletFinder.exe';target.parent.mkdir(parents=True,exist_ok=True)
     temporary=target.with_suffix('.download')
     digest=hashlib.sha256();size=0
+    total=int(info.get('size') or 0)
+    if progress:progress('download',0,total)
     try:
         with urlopen(Request(info['url'],headers={'User-Agent':'PalletFinder'}),timeout=30) as response,temporary.open('wb') as output:
+            if not total:total=int(getattr(response,'headers',{}).get('Content-Length') or 0)
             while True:
-                chunk=response.read(256*1024)
+                chunk=response.read(128*1024)
                 if not chunk:break
                 size+=len(chunk)
                 if size>MAX_EXE:raise ValueError('Размер обновления превышает 50 МБ.')
                 digest.update(chunk);output.write(chunk)
+                if progress:progress('download',size,total)
+        if progress:progress('verify',size,total)
         if digest.hexdigest()!=info['sha256'] or temporary.read_bytes()[:2]!=b'MZ':raise ValueError('Контрольная сумма обновления не совпала. Установка отменена.')
+        if progress:progress('install',size,total)
         os.replace(temporary,target)
         manifest=directory()/'updates'/'current.json';pending=manifest.with_suffix('.tmp')
         pending.write_text(json.dumps({'version':info['latestVersion'],'path':str(target),'sha256':info['sha256']}),encoding='utf-8');os.replace(pending,manifest)
@@ -83,9 +89,13 @@ def start_restart(target,pid):
     subprocess.Popen([str(target),'--wait-for-pid',str(int(pid))],env=environment,creationflags=subprocess.CREATE_NO_WINDOW)
 
 
-def install():
+def install(progress=None):
     if not getattr(sys,'frozen',False):raise ValueError('Для обновления запустите приложение через EXE.')
     if not _lock.acquire(blocking=False):raise ValueError('Обновление уже загружается.')
     try:
-        info=latest(force=True);target=stage(info);start_restart(target,os.getpid());return info['latestVersion']
+        if progress:progress('check')
+        info=latest(force=True)
+        target=stage(info,progress)
+        start_restart(target,os.getpid())
+        return info['latestVersion']
     finally:_lock.release()

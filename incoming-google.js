@@ -4,7 +4,9 @@ window.IncomingOnline=(()=>{
   const source=()=>incoming?.online||null;
   const stamp=value=>new Date(value).toLocaleString('ru-RU');
   function render(){
-    const online=source();$('incomingOnlineBar').hidden=!online;if(!online)return;
+    const online=source();$('incomingOnlineBar').hidden=!online;
+    if(!busy||!online)Transfer.hide('listProgress');
+    if(!online)return;
     $('incomingAuto').checked=!!online.auto;$('incomingRefresh').disabled=busy;
     $('incomingOnlineState').textContent=(phase==='loading'?'Обновляем список…':phase==='error'?'Сохранённая копия списка':phase==='live'?'Список обновлён из Google':'Google Таблица подключена')+` · ${stamp(online.lastSync)}`;
     $('incomingOnlineError').hidden=!error;$('incomingOnlineError').textContent=error;
@@ -20,9 +22,12 @@ window.IncomingOnline=(()=>{
     const snapshot=incoming,online=source(),current=new AbortController();controller=current;busy=true;phase='loading';error='';render();
     try{
       if(!navigator.onLine)throw Error('Нет интернета. Используется сохранённый список магазинов.');
-      PalletOnline.parseLink(online.url);const loaded=await PalletOnline.loadRows(online,current.signal,!silent);
+      PalletOnline.parseLink(online.url);const loaded=await PalletOnline.loadRows(online,current.signal,!silent,'listProgress');
       if(current.signal.aborted||incoming!==snapshot)return false;
       if(loaded.unchanged){online.lastSync=loaded.fetchedAt;phase='live';render();persist();if(!silent)toast('Изменений в списке нет.');return true;}
+      Transfer.show('listProgress','apply');
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(current.signal.aborted||incoming!==snapshot)return false;
       const rows=loaded.rows;
       const config=Reconcile.resolve(rows,online.config||snapshot.config);
       const entries=Reconcile.parse(rows,config,{name:loaded.name,sheet:online.sheet,columnName});

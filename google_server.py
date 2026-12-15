@@ -67,7 +67,7 @@ class GoogleRedirects(HTTPRedirectHandler):
         return super().redirect_request(request, fp, code, message, headers, new_url)
 
 
-def _download_workbook(sheet_id, resource_key=''):
+def _download_workbook(sheet_id, resource_key='', progress=None):
     if not isinstance(sheet_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,200}', sheet_id):
         raise ValueError('Некорректная ссылка Google-таблицы.')
     if not isinstance(resource_key, str) or (resource_key and not re.fullmatch(r'[A-Za-z0-9_-]{1,200}', resource_key)):
@@ -79,11 +79,19 @@ def _download_workbook(sheet_id, resource_key=''):
     request = Request(url, headers={'User-Agent': 'PalletFinder/2.0', 'Cache-Control':'no-cache'})
     opener = build_opener(GoogleRedirects())
     with opener.open(request, timeout=25) as response:
-        if int(response.headers.get('Content-Length', 0)) > MAX_BYTES:
-            raise ValueError('Книга больше 40 МБ. Выделите складские данные в отдельную таблицу.')
-        data = response.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES:
-            raise ValueError('Книга больше 40 МБ. Выделите складские данные в отдельную таблицу.')
+        total = int(response.headers.get('Content-Length') or 0)
+        too_large = 'Книга больше 40 МБ. Выделите складские данные в отдельную таблицу.'
+        if total > MAX_BYTES:
+            raise ValueError(too_large)
+        if progress:progress('download',0,total)
+        chunks, size = [], 0
+        while chunk := response.read(128 * 1024):
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise ValueError(too_large)
+            chunks.append(chunk)
+            if progress:progress('download',size,total)
+        data = b''.join(chunks)
         if not data.startswith(b'PK\x03\x04'):
             raise AccessError('Google не отдал таблицу. Проверьте ссылку и доступ «Все, у кого есть ссылка → Читатель».')
         header = Message()
@@ -92,7 +100,7 @@ def _download_workbook(sheet_id, resource_key=''):
         return data, str(name).replace('\r', '').replace('\n', '')[:300]
 
 
-def download_workbook(sheet_id,resource_key='',force=False):
+def download_workbook(sheet_id,resource_key='',force=False,progress=None):
     if not isinstance(sheet_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,200}',sheet_id):raise ValueError('Некорректная ссылка Google-таблицы.')
     if not isinstance(resource_key,str):raise ValueError('Некорректный ключ доступа.')
     key=(sheet_id,resource_key);requested=time.time()
@@ -101,7 +109,7 @@ def download_workbook(sheet_id,resource_key='',force=False):
         with cache_lock:
             cached=book_cache.get(key)
             if cached and ((not force and time.time()-cached['time']<15) or cached['time']>=requested):return cached['data'],cached['name']
-        data,name=_download_workbook(sheet_id,resource_key)
+        data,name=_download_workbook(sheet_id,resource_key,progress)
         with cache_lock:
             book_cache[key]={'data':data,'name':name,'time':time.time(),'parsed':{}}
             book_cache.move_to_end(key)
@@ -109,9 +117,11 @@ def download_workbook(sheet_id,resource_key='',force=False):
         return data,name
 
 
-def selected_values(sheet_id,resource_key,sheet,previous,force=False):
+def selected_values(sheet_id,resource_key,sheet,previous,force=False,progress=None):
     if not isinstance(sheet,str) or not 1<=len(sheet)<=200:raise ValueError('Выберите лист Google-таблицы.')
-    data,name=download_workbook(sheet_id,resource_key,force)
+    if progress:progress('connect')
+    data,name=download_workbook(sheet_id,resource_key,force,progress)
+    if progress:progress('read')
     with cache_lock:
         cached=book_cache.get((sheet_id,resource_key));parsed=cached['parsed'].get(sheet) if cached else None
         fetched=cached['time'] if cached else time.time()
@@ -148,7 +158,32 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         super().end_headers()
 
+    # A client can request progress frames followed by a single result or error.
+    # Older windows still receive the original JSON response and status code.
+    def write_frame(self, frame):
+        if getattr(self,'disconnected',False):return
+        try:
+            self.wfile.write(json.dumps(frame,ensure_ascii=False).encode('utf-8') + b'\n')
+            self.wfile.flush()
+        except OSError:
+            # Losing the display must not interrupt verification or a pending restart.
+            self.disconnected=True
+
+    def progress(self, phase, received=0, total=0):
+        if self.headers.get('Accept')!='application/x-ndjson':return
+        if not getattr(self,'streaming',False):
+            self.close_connection=True
+            self.send_response(200)
+            self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
+            self.send_header('Connection','close')
+            self.end_headers()
+            self.streaming=True
+        self.write_frame({'phase':phase,'received':received,'total':total})
+
     def json(self, status, value):
+        if getattr(self,'streaming',False):
+            self.write_frame({'result':value} if status<400 else value)
+            return
         data = json.dumps(value, ensure_ascii=False).encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
@@ -222,7 +257,12 @@ class Handler(BaseHTTPRequestHandler):
             self.json(200,{'closing':True});threading.Timer(.6,self.server.shutdown).start();return
         if self.path=='/api/app-update/install':
             try:
-                version=app_updater.install();self.json(200,{'installedVersion':version,'restarting':True});threading.Timer(.8,self.server.shutdown).start()
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<=length<=1024:raise ValueError('Некорректный запрос обновления.')
+                if length:self.rfile.read(length)
+                version=app_updater.install(self.progress)
+                self.json(200,{'installedVersion':version,'restarting':True})
+                threading.Timer(.8,self.server.shutdown).start()
             except Exception as error:self.json(400,{'error':str(error)})
             return
         if self.path not in ('/api/google-sheet','/api/google-sheet/rows'):
@@ -240,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 if self.path.endswith('/rows'):
-                    result=selected_values(payload.get('id'),payload.get('resourceKey',''),payload.get('sheet'),payload.get('signature'),payload.get('force') is True)
+                    result=selected_values(payload.get('id'),payload.get('resourceKey',''),payload.get('sheet'),payload.get('signature'),payload.get('force') is True,self.progress)
                     self.json(200,result);return
                 data, name = download_workbook(payload.get('id'), payload.get('resourceKey', ''))
             finally:

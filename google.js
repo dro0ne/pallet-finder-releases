@@ -40,13 +40,17 @@ window.PalletOnline = (() => {
     try {name=decodeURIComponent(response.headers.get('X-Spreadsheet-Name')||'').replace(/\.xlsx$/i,'')||name;}catch{}
     return {book,name};
   }
-  async function loadRows(online,signal,force=false) {
-    const response=await fetch(API+'/api/google-sheet/rows',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',body:JSON.stringify({id:online.id,resourceKey:online.resourceKey||'',sheet:online.sheet,signature:online.rowSignature||'',force}),signal:AbortSignal.any([signal,AbortSignal.timeout(35000)].filter(Boolean))});
-    const data=await response.json();if(!response.ok)throw Error(data.error||'Не удалось обновить Google Таблицу.');return data;
+  async function loadRows(online,signal,force=false,progressId='baseProgress') {
+    Transfer.show(progressId,'connect');
+    return Transfer.post(API+'/api/google-sheet/rows',{
+      id:online.id,resourceKey:online.resourceKey||'',sheet:online.sheet,
+      signature:online.rowSignature||'',force
+    },AbortSignal.any([signal,AbortSignal.timeout(35000)].filter(Boolean)),progressId);
   }
   function render() {
     const online=source();
     $('onlineBar').hidden=!online;
+    if(!busy||!online)Transfer.hide('baseProgress');
     $('connectionBadge').classList.toggle('is-stale',!!online && phase!=='live');
     $('connectionBadge').querySelector('b').textContent=!online?'Локальная база':phase==='loading'?'Обновляем базу…':phase==='live'?'Google Таблица': 'Сохранённая копия';
     $('privacyNote').textContent=online?'База читается из Google; поиск выполняется на компьютере':'Ваши файлы остаются на этом компьютере';
@@ -84,6 +88,9 @@ window.PalletOnline = (() => {
       parseLink(online.url);const loaded=await loadRows(online,controller.signal,!silent);
       if(controller.signal.aborted || base.payload!==payloadAtStart)return false;
       if(loaded.unchanged){online.lastSync=loaded.fetchedAt;phase='live';render();persist();if(!silent)toast('Изменений в базе нет.');return true;}
+      Transfer.show('baseProgress','apply');
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(controller.signal.aborted || base.payload!==payloadAtStart)return false;
       const next=parseBase({name:loaded.name,sheet:online.sheet,rows:loaded.rows,online:{...online,rowSignature:loaded.signature,lastSync:loaded.fetchedAt}});
       base=next;
       results=results.map(r=>lookup(r.query,r.input,r.origin));
