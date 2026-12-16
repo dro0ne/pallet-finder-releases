@@ -14,16 +14,19 @@ const Reconcile = (() => {
   function classifySap(value) {
     const code=sapCode(value);
     if(/^X0URSM2M(?:$|[\/;,])/u.test(code))return 'Ремонт';
-    if(/^X0CTSM5U(?:$|[\/;,])/u.test(code)||code.startsWith('11')||code.startsWith('13CT'))return 'Перекрёсток';
+    if(/^X0CTSM5U(?:$|[\/;,])/u.test(code)||code.startsWith('11'))return 'Перекрёсток';
     if(/^X0CTSM4M(?:$|[\/;,])/u.test(code)||code.startsWith('13'))return 'Пятёрочка';
     return '';
   }
   function namedNetworks(value) {
-    const text=String(value??'').toLowerCase().replace(/ё/g,'е'),found=[];
-    if(/(?:^|[^а-яa-z0-9])(?:перек(?:рест[а-я]*|а|у|ом|е)?|11[a-zа-я0-9]{4,}|13[cс][tт][a-zа-я0-9]{2,}|x0ctsm5u)(?=$|[^а-яa-z0-9])/u.test(text))found.push('Перекрёсток');
-    if(/(?:^|[^а-яa-z0-9])(?:пятероч[а-я]*|пятерк[а-я]*|13(?![cс][tт])[a-zа-я0-9]{4,}|x0ctsm4m)(?=$|[^а-яa-z0-9])/u.test(text))found.push('Пятёрочка');
-    if(/(?:^|[^а-яa-z0-9])чижик[а-я]*(?=$|[^а-яa-z0-9])/u.test(text))found.push('Чижик');
-    return found;
+    const text=String(value??'').toLowerCase().replace(/ё/g,'е'),found=new Set();
+    if(/(?:^|[^а-яa-z0-9])перек(?:рест[а-я]*|а|у|ом|е)?(?=$|[^а-яa-z0-9])/u.test(text))found.add('Перекрёсток');
+    if(/(?:^|[^а-яa-z0-9])(?:пятероч[а-я]*|пятерк[а-я]*)(?=$|[^а-яa-z0-9])/u.test(text))found.add('Пятёрочка');
+    if(/(?:^|[^а-яa-z0-9])чижик[а-я]*(?=$|[^а-яa-z0-9])/u.test(text))found.add('Чижик');
+    // Keep code boundaries in free text, but use the same network rules as the SAP column.
+    const codes=/(?:^|[^а-яa-z0-9])((?:11|13)(?:[cс][tт][a-zа-я0-9]*|[a-zа-я0-9]{4,})|x0ctsm5u|x0ctsm4m)(?=$|[^а-яa-z0-9])/gu;
+    for(const [,code] of text.matchAll(codes))found.add(classifySap(code));
+    return [...found];
   }
   function networkInfo(entry) {
     const known=classifySap(entry?.sap);

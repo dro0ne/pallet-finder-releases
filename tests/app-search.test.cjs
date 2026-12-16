@@ -82,11 +82,11 @@ test('loading an MVZ list immediately summarizes store networks before reconcili
   run(`const rows={1:{0:'Наименование',1:'ИН',2:'СН',3:'МВЗ / статус',4:'Комментарий'},2:{0:'Scanner',2:'DEMO-SN-001',3:'13CTX379'},3:{0:'Terminal',2:'DEMO-SN-002',3:'X0URSM2M'},4:{0:'Other',2:'MISSING-001',3:'ПРОД'}};
     const detected=Reconcile.guess(rows);const config=Reconcile.config(rows,detected.columns,detected.skipHeader,detected.headerRow);
     setIncomingSource({name:'Demo.xlsx',sheet:'Sheet1',config,entries:Reconcile.parse(rows,config)});`);
-  assert.match(element('incomingInfo').textContent,/Перекрёсток — 1/);
+  assert.match(element('incomingInfo').textContent,/Пятёрочка — 1/);
   assert.match(element('incomingInfo').textContent,/Ремонт — 1/);
   assert.match(element('incomingInfo').textContent,/Не определено — 1/);
   assert.equal(run('incoming.checked'),false);
-  run('runIncoming()');assert.match(element('resultsBody').innerHTML,/network-tag perek/);
+  run('runIncoming()');assert.match(element('resultsBody').innerHTML,/network-tag five/);
 });
 
 test('batch table excludes old results and retains every real store and pallet',()=>{
@@ -146,8 +146,8 @@ test('main Excel sheet leads with equipment and store, preserving every pallet a
   assert.deepEqual(rows.filter(r=>r[0]==='DEMO-SN-001').map(r=>[r[1],r[2],r[3],r[4],r[6]]),[
     ['2','Scanner','Перекрёсток\n11CT0001\nStore A','A:B','B2'],
     ['8','Scanner','Перекрёсток\n11CT0001\nStore A','A:B','B5'],
-    ['2','Scanner','Перекрёсток\n13CT0001\nStore B','A:B','B2'],
-    ['8','Scanner','Перекрёсток\n13CT0001\nStore B','A:B','B5']
+    ['2','Scanner','Пятёрочка\n13CT0001\nStore B','A:B','B2'],
+    ['8','Scanner','Пятёрочка\n13CT0001\nStore B','A:B','B5']
   ]);
   const repair=rows.find(r=>r[0]==='DEMO-SN-002'),missing=rows.find(r=>r[0]==='NO-SUCH-SERIAL');
   assert.equal(repair[3],'Ремонт\nX0URSM2M\nRepair');assert.equal(repair[5],'Найден');
@@ -159,19 +159,29 @@ test('main Excel sheet leads with equipment and store, preserving every pallet a
   assert.match(files['xl/styles.xml'],/wrapText="1"/);
 });
 
-test('13CT codes without store descriptions stay green in results and both Excel sheets',async()=>{
+test('restored results and both Excel sheets distinguish green 11CT from red 13CT',async()=>{
   const {run,element}=app();
-  run(`setIncomingSource({name:'Stores',sheet:'Stores',entries:[{query:'DEMO-SN-001',sap:'13CTX379'},{query:'DEMO-SN-001',sap:'13CTS155'},{query:'DEMO-SN-002',sap:'13CT3828'}]});
-    runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
-  assert.match(element('resultsBody').innerHTML,/network-tag perek/);
-  assert.doesNotMatch(element('resultsBody').innerHTML,/Пятёрочка/);
+  run(`setIncomingSource({name:'Stores',sheet:'Stores',entries:[
+      {query:'DEMO-SN-001',sap:'13CTX379',network:'Перекрёсток'},
+      {query:'DEMO-SN-001',sap:'11CT0001'},
+      {query:'DEMO-SN-002',sap:'13СТ3828'}]});
+    runIncoming();const saved=workspaceState();applyWorkspace(saved);renderWorkspace(saved);
+    download=blob=>globalThis.exported=blob;exportXlsx();`);
+  assert.match(element('incomingInfo').textContent,/Перекрёсток — 1/);
+  assert.match(element('incomingInfo').textContent,/Пятёрочка — 2/);
+  assert.match(element('resultsBody').innerHTML,/network-tag perek"[^>]*>Перекрёсток/);
+  assert.match(element('resultsBody').innerHTML,/network-tag five"[^>]*>Пятёрочка/);
   const files=await workbookFiles(run('exported'));
-  for(const name of ['sheet1.xml','sheet2.xml']) {
+  for(const [name,column,letter] of [['sheet1.xml',3,'D'],['sheet2.xml',15,'P']]) {
     const xml=files[`xl/worksheets/${name}`],rows=sheetRows(xml);
     assert.equal(rows.length,6);
-    assert.equal(rows.slice(1).every(row=>row.some(value=>value.startsWith('Перекрёсток'))),true);
-    assert.doesNotMatch(xml,/Пятёрочка/);
-    assert.equal((xml.match(/s="3"/g)||[]).length,5);
+    rows.slice(1).forEach((row,i)=>{
+      const sap=column===3?row[column].split('\n')[1]:row[14];
+      assert.match(sap,/^(11CT0001|13CTX379|13СТ3828)$/);
+      const is11=sap.startsWith('11');
+      assert.equal(row[column].split('\n')[0],is11?'Перекрёсток':'Пятёрочка');
+      assert.ok(xml.includes(`<c r="${letter}${i+2}" s="${is11?3:4}"`));
+    });
   }
 });
 
