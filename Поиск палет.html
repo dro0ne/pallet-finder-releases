@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="app-version" content="2.2.12">
+<meta name="app-version" content="2.2.13">
 <title>Поиск палет · Склад</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23122030'/%3E%3Cpath d='M10 15l14-7 14 7v17l-14 8-14-8zM10 15l14 8 14-8M24 23v17' fill='none' stroke='%237ce0b8' stroke-width='3'/%3E%3C/svg%3E">
 <style>:root{color-scheme:dark;--bg:#0a111b;--panel:#111d2b;--panel2:#142232;--field:#0b1521;--ink:#eef3fa;--muted:#97a9be;--border:#263548;--accent:#7ce0b8;--accent-ink:#082b20;--blue:#8ebeff;--warn:#ffd28a;--red:#ff9ba5;--shadow:0 12px 35px #00000014}
@@ -14,9 +14,43 @@
 .results-toolbar .results-tools{flex:0 1 460px}
 @media(min-width:791px) and (max-width:1220px){.results-toolbar .results-tools{flex-basis:245px}}
 @media(max-width:790px){.results-toolbar .results-tools{flex-basis:auto}}
-.duplicate-origin{margin-top:5px;max-width:320px;white-space:normal;overflow-wrap:anywhere;font:13px/1.5 'Segoe UI',sans-serif}
-.duplicate-origin summary{color:var(--blue);cursor:pointer}
-.duplicate-origin .network-tag{white-space:normal}
+/* A comparison is a separate table row and stays within the visible scroll area. */
+.table-wrap{container-type:inline-size}
+.compare-toggle{display:flex;align-items:center;gap:7px;min-height:36px;margin-top:10px;padding:6px 12px;border-radius:8px;
+  color:var(--blue);border:1px solid color-mix(in srgb,var(--blue) 40%,var(--border));
+  background:color-mix(in srgb,var(--blue) 8%,var(--panel));font:600 14px/1.35 'Segoe UI',sans-serif}
+.compare-toggle:hover,.compare-toggle[aria-expanded=true]{background:color-mix(in srgb,var(--blue) 16%,var(--panel));border-color:var(--blue)}
+.compare-toggle svg{width:16px;height:16px;stroke-width:2}
+.compare-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+#resultsBody .compare-row>td{padding:0;background:var(--field)}
+.compare-panel{position:sticky;left:0;width:100cqi;max-width:100%;padding:16px;display:grid;gap:14px;min-width:0}
+.compare-panel>.button{justify-self:start}
+.compare-panel .compare-close{justify-self:end}
+.compare-pair{min-width:0;overflow:hidden;border:1px solid var(--border);border-radius:11px;background:var(--panel)}
+.compare-pair header,.compare-field{display:grid;grid-template-columns:clamp(136px,18%,205px) repeat(2,minmax(0,1fr));align-items:stretch}
+.compare-pair header{background:var(--panel2);font-size:15px}
+.compare-pair header strong:first-child{grid-column:2;color:var(--accent)}
+.compare-pair header strong:last-child{color:var(--warn)}
+.compare-field{border-top:1px solid var(--border)}
+.compare-pair header strong,.compare-field>div{padding:10px 16px}
+.compare-field>div{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.compare-field>div:last-child,.compare-pair header strong:last-child{border-left:1px solid var(--border)}
+.compare-label,.compare-note{color:var(--muted);font-size:13px}
+.compare-label{background:var(--panel2)}
+.compare-field.changed>div:last-child{background:color-mix(in srgb,var(--warn) 8%,var(--panel));box-shadow:inset 3px 0 var(--warn)}
+.compare-field.changed .compare-label span{color:var(--warn);font-weight:700}
+.compare-field code{font:600 15px/1.5 Consolas,monospace;color:var(--blue)}
+.compare-field :is(.sap-cell,.network-tag,.pallet-tag){white-space:normal;max-width:100%}
+.compare-field .sap-cell{display:inline-block;padding:2px 6px;border-radius:5px}
+.compare-note{padding:8px 16px;border-top:1px solid var(--border);overflow-wrap:anywhere}
+@container (max-width:640px){
+  .compare-panel{padding:8px}
+  .compare-pair header,.compare-field{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .compare-pair header strong:first-child{grid-column:auto}
+  .compare-label{grid-column:1/-1}
+  .compare-pair header strong,.compare-field>div{padding:8px 10px}
+  .compare-pair header,.compare-field code{font-size:14px}
+}
 #resultsBody .duplicate-serial,#resultsBody .source-cell{color:var(--blue);font-weight:600}
 #resultsBody .near-row .duplicate-serial{color:var(--warn)}.filter{border:0;border-radius:6px;color:var(--muted);background:transparent;padding:7px 11px;font-size:13px}.filter b{font-weight:400;margin-left:5px;opacity:.8}.filter.active{color:var(--ink);background:var(--panel2)}.table-search{font-size:13px;max-width:230px;padding:8px 11px}.table-wrap{overflow:auto;border-top:1px solid var(--border)}table{border-collapse:collapse;width:100%;text-align:left}th{font-size:12px;font-weight:500;color:var(--muted);background:var(--panel2);padding:12px 24px;white-space:nowrap}td{padding:13px 24px;font-size:14px;border-top:1px solid var(--border);vertical-align:top}td.serial{font-family:Consolas,monospace;white-space:nowrap}td .pallet-tag{color:var(--accent);font-weight:600;white-space:nowrap}td .dim{display:block;color:var(--muted);font-size:12px;margin-top:4px}td .row-notice{color:var(--warn);font-weight:600;white-space:normal}td.model{min-width:220px}tbody tr:hover{background:var(--panel2)}.table-empty{text-align:center;padding:42px 20px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:8px;font-size:14px}.table-empty svg{width:28px;height:28px;margin-bottom:5px}.table-empty b{font-weight:500;color:var(--ink)}.table-empty span{font-size:13px}.table-footer{border-top:1px solid var(--border);padding:10px 22px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}.table-footer>div{display:flex;align-items:center;gap:8px}.table-footer .text-btn{font-size:12px}footer{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--muted);padding:22px 0 28px}dialog{border:1px solid var(--border);border-radius:14px;background:var(--panel);color:var(--ink);width:min(600px,calc(100% - 24px));max-height:90vh;padding:0;box-shadow:0 20px 90px #0006}dialog::backdrop{background:#020811b8;backdrop-filter:blur(4px)}.dialog-head,.dialog-foot{padding:18px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px}.dialog-head{border-bottom:1px solid var(--border)}.dialog-head h2{margin:0;font-size:20px}.dialog-body{padding:22px 24px;overflow-wrap:anywhere}.dialog-foot{border-top:1px solid var(--border);justify-content:flex-end}.dialog-body select{margin-bottom:20px;padding-right:40px;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23899cb1' stroke-width='2'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");background-size:20px;background-repeat:no-repeat;background-position:right 12px center}.dialog-body .checkbox{display:flex;align-items:center;gap:9px;color:var(--muted);font-weight:400}.checkbox input{width:16px;height:16px;accent-color:var(--accent)}.import-preview{padding:14px;background:var(--field);border:1px solid var(--border);border-radius:8px;font-size:14px;color:var(--muted);white-space:pre-line}.error-text{font-size:14px;color:var(--red);margin-bottom:0}.help-copy p,.help-copy li{font-size:15px;color:var(--muted)}.help-copy b{color:var(--ink);font-weight:600}.help-copy ol{padding-left:22px}.help-copy li{margin-bottom:12px}.notice{font-size:14px;padding:13px 16px;border:1px solid var(--border);border-radius:8px;margin-bottom:18px;white-space:pre-line}.notice.warning{color:var(--warn);background:color-mix(in srgb,var(--warn) 5%,transparent)}.source-stat{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px}.source-stat span{color:var(--muted)}.source-notes{font-size:14px;color:var(--muted);white-space:pre-line}.toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);padding:13px 22px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);color:var(--ink);box-shadow:0 10px 35px #0005;font-size:14px;max-width:calc(100% - 30px);z-index:10}
 /* Keep scrolling understated and give long results their own usable viewport. */
@@ -191,7 +225,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 <dialog id="helpDialog"><div class="dialog-head"><h2>Как пользоваться</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body help-copy"><p><b>Два шага сверки.</b> На первом загрузите базу палет, на втором — отдельный список товаров. На каждом шаге доступны Excel и Google Таблицы.</p>
 <ol><li><b>База палет.</b> Выберите лист с парами «Название / SN» и подписями «ПАЛЕТ … ⬆».</li><li><b>Список магазинов.</b> Выберите столбцы названия, SN, SAP и комментария. Нажмите «Сверить серийники и магазины».</li></ol>
 <p><b>Магазины и ремонт.</b> Коды на 11, включая 11CT, и X0CTSM5U относятся к «Перекрёстку». Коды на 13, включая 13CT, и X0CTSM4M относятся к «Пятёрочке». X0URSM2M означает ремонт. Полный текст остаётся в «Комментарий», включая магазин и точное место.</p>
-<p><b>Дубли.</b> В ряду «Все», «Найдены» и других фильтров выберите «Дубли». Раскройте «Основная строка» под серийным номером для сравнения.</p>
+<p><b>Дубли.</b> В разделе «Все» нажмите «Дубли (N)» под серийным номером, чтобы увидеть его повторы. В разделе «Дубли» нажмите «Сравнить» у нужной строки. Отличающиеся поля отмечены знаком ≠. Кнопка «Свернуть» закроет сравнение.</p>
 <p><b>Фильтры Excel.</b> Книга откроется на выбранном разделе. Все строки сохраняются, текст поиска не влияет на выгрузку. На первых двух листах меняйте фильтры «Раздел» и «Дубль». Для просмотра только основных строк в «Дубль» оставьте пустые ячейки. В «Проверить» входят и «Похожие».</p>
 <p>Одинаковые SN с разными SAP, комментариями, моделями или палетами остаются отдельными вариантами. Похожие номера выделяются жёлтым: отличие в один символ или в начальных нулях, например 00ABC12345 и ABC12345. Показываются все возможные палеты. Нажатие «Палета» меняет порядок сортировки.</p>
 <p>Оба Google-источника обновляются отдельно и используют сохранённые копии при потере связи. Неизменившиеся данные повторно не пересчитываются.</p>
@@ -199,7 +233,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 <dialog id="sourceDialog"><div class="dialog-head"><h2>Проверка базы</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body" id="sourceDetails"></div><div class="dialog-foot"><button id="restoreBtn" class="button">Вернуть исходную базу</button><button class="primary" data-close>Понятно</button></div></dialog>
 <dialog id="googleDialog"><div class="dialog-head"><h2>Подключить Google Таблицу</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><form id="googleLinkForm"><label for="googleLink">Ссылка на таблицу</label><input id="googleLink" type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"><p class="google-hint">В Google Таблице откройте «Настройки доступа» и проверьте доступ «Все, у кого есть ссылка → Читатель». Приложение только читает данные.</p><button class="button" id="loadGoogle" type="submit">Загрузить листы</button></form><div id="googleSheetWrap" hidden><label for="googleSheet">Лист с палетами</label><select id="googleSheet"></select><div id="googlePreview" class="import-preview"></div><label class="checkbox google-auto"><input id="googleAuto" type="checkbox" checked>Проверять изменения каждую минуту, пока приложение открыто</label><p class="google-hint">При подключении новой таблицы журнал поиска очистится. При обновлении этой базы результаты пересчитываются автоматически.</p></div><p id="googleError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button class="button" data-close>Отмена</button><button id="connectGoogle" class="primary" disabled>Подключить</button></div></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
-<dialog id="updateDialog"><div class="dialog-head"><h2>Обновление приложения</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><div class="source-stat">Установленная версия: <b id="updateCurrent">2.2.12</b></div><div class="source-stat">Последний релиз: <b id="updateLatest">—</b></div><p id="updateDescription" class="google-hint"></p><div id="appProgress" class="transfer" hidden><div class="transfer-caption"><span id="appProgressLabel" role="status"></span><strong id="appProgressValue"></strong></div><progress id="appProgressBar" max="100" aria-labelledby="appProgressLabel"></progress></div><label class="checkbox"><input id="autoUpdateCheck" type="checkbox" checked>Автоматически проверять новые версии</label><p class="google-hint">Проверка выполняется при запуске и затем раз в час, пока приложение открыто. Установка запускается кнопкой ниже.</p><p id="updateError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button id="checkUpdate" class="button">Проверить</button><button id="installUpdate" class="primary" hidden>Обновить и перезапустить</button></div></dialog>
+<dialog id="updateDialog"><div class="dialog-head"><h2>Обновление приложения</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><div class="source-stat">Установленная версия: <b id="updateCurrent">2.2.13</b></div><div class="source-stat">Последний релиз: <b id="updateLatest">—</b></div><p id="updateDescription" class="google-hint"></p><div id="appProgress" class="transfer" hidden><div class="transfer-caption"><span id="appProgressLabel" role="status"></span><strong id="appProgressValue"></strong></div><progress id="appProgressBar" max="100" aria-labelledby="appProgressLabel"></progress></div><label class="checkbox"><input id="autoUpdateCheck" type="checkbox" checked>Автоматически проверять новые версии</label><p class="google-hint">Проверка выполняется при запуске и затем раз в час, пока приложение открыто. Установка запускается кнопкой ниже.</p><p id="updateError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button id="checkUpdate" class="button">Проверить</button><button id="installUpdate" class="primary" hidden>Обновить и перезапустить</button></div></dialog>
 <script>const SEED = {"name": "База не подключена", "sheet": "Скан товаров для опалечивания", "rows": {}, "empty": true};</script>
 <script>/* Minimal OOXML reader. Everything stays on this computer; no external libraries. */
 const Excel = (() => {
@@ -930,17 +964,96 @@ function resultSection(result) {
 function sectionMatches(result,filter) {
   return filter==='all'||resultSection(result)===filter||(filter==='review'&&result.fuzzy);
 }
-function primaryDetails(row) {
-  if(!row)return '';
-  const {record,result:{query,input}}=row;
-  const source=[record?.model||input?.name,record?.owner,record?.cell,input?.sap,input?.note,input?.cell].filter(Boolean).map(esc).join(' · ');
-  return `<details class="duplicate-origin"><summary>Основная строка</summary>
-    <b>${esc(query)}</b> ${palletTag(record,row.result.fuzzy)}
-    ${input?networkBadge(input):''}<span class="dim">${source}</span></details>`;
+// Group the existing Excel markers without changing the order or the export itself.
+function comparisonRows(expanded,duplicatesOnly,query) {
+  const groups=new Map();
+  for(const row of expanded) {
+    if(!row.duplicate)groups.set(row.key,{...row,repeats:[]});
+  }
+  const duplicates=[];
+  for(const row of expanded) {
+    if(!row.duplicate)continue;
+    const main=groups.get(row.duplicateOf)||groups.get(row.key);
+    if(duplicatesOnly){
+      if(matchesSearch(row.result,query,row.record,row.notice))duplicates.push({...row,primary:main});
+    }else if(main)main.repeats.push(row);
+  }
+  if(duplicatesOnly)return duplicates;
+  const matches=row=>matchesSearch(row.result,query,row.record,row.notice);
+  return [...groups.values()].filter(row=>matches(row)||row.repeats.some(matches));
 }
-function resultRow({result,record:r,notice,duplicate,primary}) {
+function compareLabel(row) {
+  return row.primary?'Сравнить':`Дубли (${format(row.repeats.length)})`;
+}
+function compareButton(row,index) {
+  if(!row.primary&&!row.repeats?.length)return '';
+  const label=compareLabel(row);
+  return `<button type="button" class="compare-toggle" data-compare="${index}" aria-expanded="false">
+    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg><span>${label}</span></button>`;
+}
+function comparisonFields({result,record}) {
+  const input=result.input,network=Reconcile.networkInfo(input);
+  const fields=[];
+  const add=(name,value,html)=>fields.push({name,value:value??'',html:html||esc(value||'—')});
+  add('Серийный номер',result.query,`<code>${esc(result.query)}</code>`);
+  add('Номер в базе',record?.serial);
+  add('Палета',record?.pallet,palletTag(record,result.fuzzy));
+  add('Наименование',record?.model);
+  add('Название из списка',input?.name);
+  add('Сеть / направление',network.name,input?networkBadge(input):'—');
+  add('SAP / статус',input?.sap,input?.sap?`<span class="sap-cell ${network.kind}">${esc(input.sap)}</span>`:'');
+  add('Сотрудник',record?.owner);
+  add('Ячейка базы',record?.cell);
+  add('Ячейка списка',input?.cell);
+  add('Комментарий',input?.note);
+  return fields;
+}
+function comparisonPair(original,repeat,index,total) {
+  const other=comparisonFields(repeat);
+  const fields=original.map((left,i)=>{
+    const right=other[i];
+    if(left.name==='Номер в базе'&&left.value===original[0].value&&right.value===other[0].value)return '';
+    if(!left.value&&!right.value&&left.name!=='Палета')return '';
+    const changed=left.value!==right.value;
+    return `<div class="compare-field${changed?' changed':''}">
+      <div class="compare-label">${left.name}${changed?' <span title="Значения отличаются" aria-label="Значения отличаются">≠</span>':''}</div>
+      <div>${left.html}</div><div>${right.html}</div></div>`;
+  }).join('');
+  return `<article class="compare-pair">
+    <header><strong>Основная запись</strong><strong>Дубль${total>1?' '+format(index+1)+' из '+format(total):''}</strong></header>
+    ${fields}${repeat.notice?`<div class="compare-note">${esc(repeat.notice)}</div>`:''}
+  </article>`;
+}
+function comparisonContent(row,start=0) {
+  const original=comparisonFields(row.primary||row);
+  const repeats=row.primary?[row]:row.repeats;
+  const end=Math.min(start+10,repeats.length);
+  const content=repeats.slice(start,end).map((repeat,i)=>comparisonPair(original,repeat,start+i,repeats.length)).join('');
+  return content+(end<repeats.length?`<button class="button" type="button" data-more="${end}">Ещё дубли · осталось ${format(repeats.length-end)}</button>`:'');
+}
+function toggleComparison(button) {
+  const index=Number(button.dataset.compare),row=tableRows[index];
+  const anchor=button.closest('tr'),open=button.getAttribute('aria-expanded')==='true';
+  if(open){
+    anchor.nextElementSibling.remove();
+    button.removeAttribute('aria-controls');
+  }else{
+    const id='compare-'+index;
+    anchor.insertAdjacentHTML('afterend',`<tr class="compare-row" id="${id}"><td colspan="${anchor.cells.length}">
+      <div class="compare-panel">${comparisonContent(row)}<button type="button" class="button compare-close" data-collapse>Свернуть сравнение</button></div></td></tr>`);
+    button.setAttribute('aria-controls',id);
+    const wrap=anchor.closest('.table-wrap');
+    const top=wrap.getBoundingClientRect().top+wrap.querySelector('thead').offsetHeight;
+    wrap.scrollTop+=button.getBoundingClientRect().top-top-10;
+  }
+  button.setAttribute('aria-expanded',String(!open));
+  button.querySelector('span').textContent=open?compareLabel(row):'Свернуть';
+}
+function resultRow(row,index) {
+  const {result,record:r,notice,duplicate}=row;
+  const compare=compareButton(row,index);
   const input=result.input;
-  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${primary?`<span class="duplicate-serial">${esc(result.query)}</span>`:esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${notice?`<span class="dim row-notice">${duplicate?'Дубль · ':''}${esc(notice)}</span>`:''}${input?.cell?`<span class="dim${primary?' source-cell':''}">Список: ${esc(input.cell)}</span>`:''}${primaryDetails(primary)}</td><td>${palletTag(r,result.fuzzy)}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell ${Reconcile.networkInfo(input).kind}">${esc(input?.sap||'—')}</td><td>${networkBadge(input)}</td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r&&primary?`<span class="source-cell">${esc(r.cell)}</span>`:r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
+  return `<tr id="result-row-${index}" class="${result.fuzzy?'near-row':''}"><td class="serial">${compare?`<span class="duplicate-serial">${esc(result.query)}</span>`:esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${notice?`<span class="dim row-notice">${duplicate?'Дубль · ':''}${esc(notice)}</span>`:''}${input?.cell?`<span class="dim${compare?' source-cell':''}">Список: ${esc(input.cell)}</span>`:''}${compare}</td><td>${palletTag(r,result.fuzzy)}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell ${Reconcile.networkInfo(input).kind}">${esc(input?.sap||'—')}</td><td>${networkBadge(input)}</td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r&&compare?`<span class="source-cell">${esc(r.cell)}</span>`:r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
 }
 let tableRows=[],tableLoaded=0,tableSerials=0,tableScrollFrame=0;
 function updateTableNavigation() {
@@ -951,20 +1064,20 @@ function updateTableNavigation() {
 }
 function appendTableRows(limit=tableLoaded+PAGE_SIZE) {
   const end=Math.min(limit,tableRows.length);
-  if(end>tableLoaded){$('resultsBody').insertAdjacentHTML('beforeend',tableRows.slice(tableLoaded,end).map(resultRow).join(''));tableLoaded=end;}
+  if(end>tableLoaded){$('resultsBody').insertAdjacentHTML('beforeend',tableRows.slice(tableLoaded,end).map((row,i)=>resultRow(row,tableLoaded+i)).join(''));tableLoaded=end;}
   updateTableNavigation();
 }
 function trackTableScroll() {
-  const wrap=document.querySelector('.table-wrap'),body=$('resultsBody'),top=wrap.getBoundingClientRect().top+wrap.querySelector('thead').offsetHeight;
+  const wrap=document.querySelector('.table-wrap'),top=wrap.getBoundingClientRect().top+wrap.querySelector('thead').offsetHeight;
   // Only inspect one anchor per page; row heights vary because comments wrap.
-  for(let i=0;i<body.rows.length;i+=PAGE_SIZE){if(body.rows[i].getBoundingClientRect().top<=top+2)page=Math.floor(i/PAGE_SIZE);else break;}
+  for(let i=0;i<tableLoaded;i+=PAGE_SIZE){if($('result-row-'+i).getBoundingClientRect().top<=top+2)page=Math.floor(i/PAGE_SIZE);else break;}
   if(wrap.scrollHeight-wrap.scrollTop-wrap.clientHeight<220)appendTableRows();
   updateTableNavigation();
 }
 function goTablePage(direction) {
   const target=Math.max(0,Math.min(page+direction,Math.ceil(tableRows.length/PAGE_SIZE)-1));
   appendTableRows((target+1)*PAGE_SIZE);page=target;
-  const wrap=document.querySelector('.table-wrap'),row=$('resultsBody').rows[target*PAGE_SIZE];
+  const wrap=document.querySelector('.table-wrap'),row=$('result-row-'+(target*PAGE_SIZE));
   if(row)wrap.scrollTop+=row.getBoundingClientRect().top-wrap.getBoundingClientRect().top-wrap.querySelector('thead').offsetHeight;
   updateTableNavigation();
 }
@@ -998,10 +1111,8 @@ function renderTable() {
   }
   const q=$('resultSearch').value.trim().toLocaleLowerCase();
   let rows;
-  if(activeFilter==='duplicates'){
-    const originals=new Map(expanded.filter(row=>!row.duplicate).map(row=>[row.key,row]));
-    rows=repeats.filter(row=>matchesSearch(row.result,q,row.record,row.notice));
-    for(const row of rows)row.primary=originals.get(row.duplicateOf)||originals.get(row.key);
+  if(activeFilter==='duplicates'||activeFilter==='all'){
+    rows=comparisonRows(expanded,activeFilter==='duplicates',q);
     tableSerials=new Set(rows.map(row=>row.key)).size;
   }else{
     const filtered=selected.filter(result=>sectionMatches(result,activeFilter)&&matchesSearch(result,q));
@@ -1445,6 +1556,26 @@ $('duplicateDialog').onclose=()=>{
 };
 $('theme').onclick=()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('pallet-theme',light?'light':'dark');}catch{}};
 document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{activeFilter=b.dataset.filter;renderTable();});
+$('resultsBody').addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button)return;
+  if(button.hasAttribute('data-compare'))return toggleComparison(button);
+  const panel=button.closest('.compare-row');
+  if(!panel)return;
+  const toggle=panel.previousElementSibling.querySelector('[data-compare]');
+  if(button.hasAttribute('data-collapse')){
+    toggleComparison(toggle);
+    toggle.focus();
+  }else if(button.hasAttribute('data-more')){
+    const row=tableRows[Number(toggle.dataset.compare)];
+    const offset=Number(button.dataset.more);
+    button.insertAdjacentHTML('beforebegin',comparisonContent(row,offset));
+    button.remove();
+    const next=panel.querySelectorAll('.compare-pair')[offset];
+    next.tabIndex=-1;
+    next.focus({preventScroll:true});
+  }
+});
 $('resultSearch').addEventListener('input',()=>{page=0;renderTable();});$('prevPage').onclick=()=>goTablePage(-1);$('nextPage').onclick=()=>goTablePage(1);
 document.querySelector('.table-wrap').addEventListener('scroll',()=>{if(!tableScrollFrame)tableScrollFrame=requestAnimationFrame(()=>{tableScrollFrame=0;trackTableScroll();});},{passive:true});
 function setResultSort(order) {resultSort=order;page=0;renderTable();persist();}

@@ -100,10 +100,12 @@ test('batch table excludes old results and retains every real store and pallet',
   assert.equal(element('allCount').textContent,'2');
   assert.equal(element('reviewCount').textContent,'1');
   assert.equal(element('missingCount').textContent,'1');
-  assert.equal(run('tableRows.length'),5);
+  assert.equal(run('tableRows.length'),2);
+  assert.equal(run("tableRows.find(r=>r.record).repeats.length"),4);
+  assert.match(element('resultsBody').innerHTML,/Дубли \(4\)/);
   assert.equal(run('results.length'),5);
   assert.equal(run("tableRows.some(r=>r.result.query==='DEMO-SN-002'||r.result.query==='UNRELATED-NUMBER')"),false);
-  assert.equal(run("tableRows.filter(r=>r.record).map(r=>r.result.input.note+':'+r.record.pallet).sort().join('|')"),'Store A:2|Store A:8|Store B:2|Store B:8');
+  assert.equal(run("tableRows.flatMap(r=>[r,...r.repeats]).filter(r=>r.record&&!r.notice.includes('ручном списке')).map(r=>r.result.input.note+':'+r.record.pallet).sort().join('|')"),'Store A:2|Store A:8|Store B:2|Store B:8');
   assert.equal(run("activeFilter==='all'&&$('resultSearch').value===''&&!$('showAllResults').hidden"),true);
   assert.match(element('resultCard').innerHTML,/Уникальных номеров: <b>2<\/b>/);
   run(`search(['DEMO-SN-002'],true);`);
@@ -213,7 +215,9 @@ test('zero-prefixed serials are review suggestions in batch, table and Excel',as
   assert.equal(element('allCount').textContent,'1');
   assert.equal(element('nearCount').textContent,'1');
   assert.equal(element('reviewCount').textContent,'1');
-  assert.equal(run('tableRows.length'),2);
+  assert.equal(run('tableRows.length'),1);
+  assert.equal(run("tableRows[0].repeats.length"),1);
+  assert.match(run('comparisonContent(tableRows[0])'),/Палета 2.*Палета 8/s);
   assert.equal(run("scopedResults()[0].kind==='review'&&scopedResults()[0].leadingZeros"),true);
   assert.match(element('resultsBody').innerHTML,/<mark class="diff-char">00<\/mark>/);
   assert.match(element('resultsBody').innerHTML,/начальных нулях/);
@@ -249,9 +253,10 @@ test('Excel flags all additional rows and prefers the exact match even after the
       {query:'123456789012',name:'Register',cell:'C11',sap:'11CT0001'},
       {query:'00123456789012',name:'Printer',cell:'C12',sap:'11CT0001'}]});
     runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
-  assert.equal(run('tableRows.length'),2);
+  assert.equal(run('tableRows.length'),1);
+  assert.equal(run('tableRows[0].repeats.length'),3);
   assert.match(element('resultsBody').innerHTML,/Дубль в базе ×2/);
-  assert.match(element('resultsBody').innerHTML,/Возможный дубль номера 123456789012/);
+  assert.match(run('comparisonContent(tableRows[0])'),/Возможный дубль номера 123456789012/);
   assert.equal(run("base.records.map(r=>r.cell).join(',')"),'D7,D8');
   assert.equal(run('results[0].matches.length'),2);
   const files=await workbookFiles(run('exported'));
@@ -503,4 +508,86 @@ test('Excel opens on the selected section, retaining all rows and both independe
       if(key==='duplicates')assert.equal(hidden.slice(1).filter(h=>!h).length,run('tableRows.length'));
     }
   }
+});
+
+test('All groups exact copies with separate addresses and finds records inside a group',()=>{
+  const {run,element}=app(true);
+  run(`base=parseBase({name:'Stock',sheet:'A',rows:{1:{1:'SN'},2:{0:'Box',1:'AA123'},3:{0:'Box',1:'AA123'},4:{0:'ПАЛЕТА 7'}}});
+    setIncomingSource({entries:[
+      {query:'AA123',sap:'11CT12',note:'One',cell:'D3'},
+      {query:'AA123',sap:'11CT12',note:'One',cell:'D4'},
+      {query:'AA123',sap:'13CT19',note:'Hidden <img> '+ 'long text '.repeat(200)+'end!',cell:'D5'},
+      {query:'UNIQUE',cell:'D6'}
+    ]});runIncoming()`);
+  const body=element('resultsBody');
+  assert.equal((body.innerHTML.match(/class="compare-toggle"/g)||[]).length,1);
+  assert.doesNotMatch(body.innerHTML,/compare-pair|duplicate-origin/);
+  const count=element('duplicateCount').textContent;
+  assert.ok(body.innerHTML.includes('Дубли ('+count+')'));
+  run("$('resultSearch').value='D4';renderTable()");
+  assert.equal(run('tableRows.length'),1);
+  const html=run('comparisonContent(tableRows[0])');
+  assert.equal((html.match(/<article/g)||[]).length,Number(count));
+  for(const field of ['D3','D4','D5','B2','B3','13CT19','11CT12','&lt;img&gt;','end!','network-tag five','network-tag perek','compare-field changed','≠'])assert.ok(html.includes(field),field);
+  assert.doesNotMatch(html,/<img>|UNIQUE/);
+  run("$('resultSearch').value='unique';renderTable()");
+  assert.doesNotMatch(body.innerHTML,/compare-toggle/);
+  run("$('resultSearch').value='';renderTable()");
+  element('filter-duplicates').onclick();
+  assert.match(body.innerHTML,/Сравнить/);
+  assert.equal(run('tableRows.length'),Number(count));
+  assert.equal(run('comparisonContent(tableRows[0]).match(/<article/g).length'),1);
+  element('filter-all').onclick();
+  assert.ok(body.innerHTML.includes('Дубли ('+count+')'));
+});
+
+test('inline comparison spans all columns, closes on repeat click and follows the pallet order',()=>{
+  const {run,element}=app(true);
+  run("resultSort='desc';renderTable()");
+  const index=run('tableRows.findIndex(r=>r.repeats.length)');
+  assert.equal(run('tableRows['+index+'].record.pallet'),8);
+  const button=element('test-toggle'),label={};
+  let markup='',removed=false,attrs={'aria-expanded':'false'};
+  const wrap={scrollTop:0,getBoundingClientRect:()=>({top:0}),querySelector:()=>({offsetHeight:44})};
+  const anchor={cells:Array(9),insertAdjacentHTML(where,html){assert.equal(where,'afterend');markup=html;},
+    nextElementSibling:{remove(){removed=true;}},closest:()=>wrap};
+  Object.assign(button,{dataset:{compare:String(index)},closest:()=>anchor,querySelector:()=>label,
+    getAttribute:name=>attrs[name],setAttribute:(name,value)=>attrs[name]=value,removeAttribute:name=>delete attrs[name],getBoundingClientRect:()=>({top:108})});
+  run("toggleComparison($('test-toggle'))");
+  assert.match(markup,/<td colspan="9">/);
+  assert.match(markup,/Основная запись.*Дубль.*Палета 8.*Палета 2/s);
+  assert.equal(attrs['aria-expanded'],'true');
+  assert.equal(attrs['aria-controls'],'compare-'+index);
+  assert.equal(label.textContent,'Свернуть');
+  run("toggleComparison($('test-toggle'))");
+  assert.equal(removed,true);
+  assert.equal(attrs['aria-expanded'],'false');
+  assert.equal(attrs['aria-controls'],undefined);
+  assert.equal(label.textContent,'Дубли (3)');
+  run("resultSort='asc';renderTable()");
+  assert.equal(run('tableRows.find(r=>r.repeats.length).record.pallet'),2);
+});
+
+test('large groups load comparisons in batches and page anchors count only actual results',()=>{
+  const {run,element}=app();
+  run("search([...Array(23).fill('MISSING'),...Array.from({length:65},(_,i)=>'unique-'+i)],true)");
+  assert.equal(run('tableRows.length'),66);
+  assert.equal(element('duplicateCount').textContent,'22');
+  const group='tableRows.find(r=>r.repeats.length)';
+  for(const [offset,n] of [[0,10],[10,10],[20,2]]){
+    const html=run('comparisonContent('+group+','+offset+')');
+    assert.equal(html.match(/<article/g).length,n);
+    assert.equal(html.includes('data-more='),offset<20);
+  }
+  const wrap=element('.table-wrap');
+  Object.assign(wrap,{getBoundingClientRect:()=>({top:10}),querySelector:()=>({offsetHeight:44}),scrollTop:0,scrollHeight:10000,clientHeight:450});
+  element('result-row-0').getBoundingClientRect=()=>({top:54-wrap.scrollTop});
+  element('result-row-60').getBoundingClientRect=()=>({top:8054-wrap.scrollTop});
+  run('goTablePage(1);trackTableScroll()');
+  assert.equal(element('pageLabel').textContent,'2 / 2');
+  assert.equal(wrap.scrollTop,8000);
+  assert.match(element('resultsBody').innerHTML,/id="result-row-60"/);
+  run('goTablePage(-1);trackTableScroll()');
+  assert.equal(wrap.scrollTop,0);
+  assert.equal(element('pageLabel').textContent,'1 / 2');
 });

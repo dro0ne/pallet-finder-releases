@@ -324,17 +324,96 @@ function resultSection(result) {
 function sectionMatches(result,filter) {
   return filter==='all'||resultSection(result)===filter||(filter==='review'&&result.fuzzy);
 }
-function primaryDetails(row) {
-  if(!row)return '';
-  const {record,result:{query,input}}=row;
-  const source=[record?.model||input?.name,record?.owner,record?.cell,input?.sap,input?.note,input?.cell].filter(Boolean).map(esc).join(' · ');
-  return `<details class="duplicate-origin"><summary>Основная строка</summary>
-    <b>${esc(query)}</b> ${palletTag(record,row.result.fuzzy)}
-    ${input?networkBadge(input):''}<span class="dim">${source}</span></details>`;
+// Group the existing Excel markers without changing the order or the export itself.
+function comparisonRows(expanded,duplicatesOnly,query) {
+  const groups=new Map();
+  for(const row of expanded) {
+    if(!row.duplicate)groups.set(row.key,{...row,repeats:[]});
+  }
+  const duplicates=[];
+  for(const row of expanded) {
+    if(!row.duplicate)continue;
+    const main=groups.get(row.duplicateOf)||groups.get(row.key);
+    if(duplicatesOnly){
+      if(matchesSearch(row.result,query,row.record,row.notice))duplicates.push({...row,primary:main});
+    }else if(main)main.repeats.push(row);
+  }
+  if(duplicatesOnly)return duplicates;
+  const matches=row=>matchesSearch(row.result,query,row.record,row.notice);
+  return [...groups.values()].filter(row=>matches(row)||row.repeats.some(matches));
 }
-function resultRow({result,record:r,notice,duplicate,primary}) {
+function compareLabel(row) {
+  return row.primary?'Сравнить':`Дубли (${format(row.repeats.length)})`;
+}
+function compareButton(row,index) {
+  if(!row.primary&&!row.repeats?.length)return '';
+  const label=compareLabel(row);
+  return `<button type="button" class="compare-toggle" data-compare="${index}" aria-expanded="false">
+    <svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3 6 5 5 5-5"/></svg><span>${label}</span></button>`;
+}
+function comparisonFields({result,record}) {
+  const input=result.input,network=Reconcile.networkInfo(input);
+  const fields=[];
+  const add=(name,value,html)=>fields.push({name,value:value??'',html:html||esc(value||'—')});
+  add('Серийный номер',result.query,`<code>${esc(result.query)}</code>`);
+  add('Номер в базе',record?.serial);
+  add('Палета',record?.pallet,palletTag(record,result.fuzzy));
+  add('Наименование',record?.model);
+  add('Название из списка',input?.name);
+  add('Сеть / направление',network.name,input?networkBadge(input):'—');
+  add('SAP / статус',input?.sap,input?.sap?`<span class="sap-cell ${network.kind}">${esc(input.sap)}</span>`:'');
+  add('Сотрудник',record?.owner);
+  add('Ячейка базы',record?.cell);
+  add('Ячейка списка',input?.cell);
+  add('Комментарий',input?.note);
+  return fields;
+}
+function comparisonPair(original,repeat,index,total) {
+  const other=comparisonFields(repeat);
+  const fields=original.map((left,i)=>{
+    const right=other[i];
+    if(left.name==='Номер в базе'&&left.value===original[0].value&&right.value===other[0].value)return '';
+    if(!left.value&&!right.value&&left.name!=='Палета')return '';
+    const changed=left.value!==right.value;
+    return `<div class="compare-field${changed?' changed':''}">
+      <div class="compare-label">${left.name}${changed?' <span title="Значения отличаются" aria-label="Значения отличаются">≠</span>':''}</div>
+      <div>${left.html}</div><div>${right.html}</div></div>`;
+  }).join('');
+  return `<article class="compare-pair">
+    <header><strong>Основная запись</strong><strong>Дубль${total>1?' '+format(index+1)+' из '+format(total):''}</strong></header>
+    ${fields}${repeat.notice?`<div class="compare-note">${esc(repeat.notice)}</div>`:''}
+  </article>`;
+}
+function comparisonContent(row,start=0) {
+  const original=comparisonFields(row.primary||row);
+  const repeats=row.primary?[row]:row.repeats;
+  const end=Math.min(start+10,repeats.length);
+  const content=repeats.slice(start,end).map((repeat,i)=>comparisonPair(original,repeat,start+i,repeats.length)).join('');
+  return content+(end<repeats.length?`<button class="button" type="button" data-more="${end}">Ещё дубли · осталось ${format(repeats.length-end)}</button>`:'');
+}
+function toggleComparison(button) {
+  const index=Number(button.dataset.compare),row=tableRows[index];
+  const anchor=button.closest('tr'),open=button.getAttribute('aria-expanded')==='true';
+  if(open){
+    anchor.nextElementSibling.remove();
+    button.removeAttribute('aria-controls');
+  }else{
+    const id='compare-'+index;
+    anchor.insertAdjacentHTML('afterend',`<tr class="compare-row" id="${id}"><td colspan="${anchor.cells.length}">
+      <div class="compare-panel">${comparisonContent(row)}<button type="button" class="button compare-close" data-collapse>Свернуть сравнение</button></div></td></tr>`);
+    button.setAttribute('aria-controls',id);
+    const wrap=anchor.closest('.table-wrap');
+    const top=wrap.getBoundingClientRect().top+wrap.querySelector('thead').offsetHeight;
+    wrap.scrollTop+=button.getBoundingClientRect().top-top-10;
+  }
+  button.setAttribute('aria-expanded',String(!open));
+  button.querySelector('span').textContent=open?compareLabel(row):'Свернуть';
+}
+function resultRow(row,index) {
+  const {result,record:r,notice,duplicate}=row;
+  const compare=compareButton(row,index);
   const input=result.input;
-  return `<tr class="${result.fuzzy?'near-row':''}"><td class="serial">${primary?`<span class="duplicate-serial">${esc(result.query)}</span>`:esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${notice?`<span class="dim row-notice">${duplicate?'Дубль · ':''}${esc(notice)}</span>`:''}${input?.cell?`<span class="dim${primary?' source-cell':''}">Список: ${esc(input.cell)}</span>`:''}${primaryDetails(primary)}</td><td>${palletTag(r,result.fuzzy)}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell ${Reconcile.networkInfo(input).kind}">${esc(input?.sap||'—')}</td><td>${networkBadge(input)}</td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r&&primary?`<span class="source-cell">${esc(r.cell)}</span>`:r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
+  return `<tr id="result-row-${index}" class="${result.fuzzy?'near-row':''}"><td class="serial">${compare?`<span class="duplicate-serial">${esc(result.query)}</span>`:esc(result.query)}${r?.difference?serialDifference(r,true):r && normalize(result.query)!==normalize(r.serial)?`<span class="dim">В базе: ${esc(r.serial)}</span>`:''}${notice?`<span class="dim row-notice">${duplicate?'Дубль · ':''}${esc(notice)}</span>`:''}${input?.cell?`<span class="dim${compare?' source-cell':''}">Список: ${esc(input.cell)}</span>`:''}${compare}</td><td>${palletTag(r,result.fuzzy)}</td><td class="model">${esc(input?.name||r?.model||'—')}${input?.name&&r?.model&&input.name!==r.model?`<span class="dim">В базе: ${esc(r.model)}</span>`:''}${r?.inherited?`<span class="dim">Модель из ${esc(r.modelCell)}</span>`:''}</td><td class="sap-cell ${Reconcile.networkInfo(input).kind}">${esc(input?.sap||'—')}</td><td>${networkBadge(input)}</td><td class="note-cell">${esc(input?.note||'—')}</td><td>${r?esc(r.owner):'—'}${r?`<span class="dim">${esc(r.pair)}</span>`:''}</td><td>${r&&compare?`<span class="source-cell">${esc(r.cell)}</span>`:r?esc(r.cell):'—'}${r?.marker?`<span class="dim">Подпись: ${esc(r.marker)}</span>`:''}</td><td><span class="status ${result.kind}">${esc(result.reason)}</span></td></tr>`;
 }
 let tableRows=[],tableLoaded=0,tableSerials=0,tableScrollFrame=0;
 function updateTableNavigation() {
@@ -345,20 +424,20 @@ function updateTableNavigation() {
 }
 function appendTableRows(limit=tableLoaded+PAGE_SIZE) {
   const end=Math.min(limit,tableRows.length);
-  if(end>tableLoaded){$('resultsBody').insertAdjacentHTML('beforeend',tableRows.slice(tableLoaded,end).map(resultRow).join(''));tableLoaded=end;}
+  if(end>tableLoaded){$('resultsBody').insertAdjacentHTML('beforeend',tableRows.slice(tableLoaded,end).map((row,i)=>resultRow(row,tableLoaded+i)).join(''));tableLoaded=end;}
   updateTableNavigation();
 }
 function trackTableScroll() {
-  const wrap=document.querySelector('.table-wrap'),body=$('resultsBody'),top=wrap.getBoundingClientRect().top+wrap.querySelector('thead').offsetHeight;
+  const wrap=document.querySelector('.table-wrap'),top=wrap.getBoundingClientRect().top+wrap.querySelector('thead').offsetHeight;
   // Only inspect one anchor per page; row heights vary because comments wrap.
-  for(let i=0;i<body.rows.length;i+=PAGE_SIZE){if(body.rows[i].getBoundingClientRect().top<=top+2)page=Math.floor(i/PAGE_SIZE);else break;}
+  for(let i=0;i<tableLoaded;i+=PAGE_SIZE){if($('result-row-'+i).getBoundingClientRect().top<=top+2)page=Math.floor(i/PAGE_SIZE);else break;}
   if(wrap.scrollHeight-wrap.scrollTop-wrap.clientHeight<220)appendTableRows();
   updateTableNavigation();
 }
 function goTablePage(direction) {
   const target=Math.max(0,Math.min(page+direction,Math.ceil(tableRows.length/PAGE_SIZE)-1));
   appendTableRows((target+1)*PAGE_SIZE);page=target;
-  const wrap=document.querySelector('.table-wrap'),row=$('resultsBody').rows[target*PAGE_SIZE];
+  const wrap=document.querySelector('.table-wrap'),row=$('result-row-'+(target*PAGE_SIZE));
   if(row)wrap.scrollTop+=row.getBoundingClientRect().top-wrap.getBoundingClientRect().top-wrap.querySelector('thead').offsetHeight;
   updateTableNavigation();
 }
@@ -392,10 +471,8 @@ function renderTable() {
   }
   const q=$('resultSearch').value.trim().toLocaleLowerCase();
   let rows;
-  if(activeFilter==='duplicates'){
-    const originals=new Map(expanded.filter(row=>!row.duplicate).map(row=>[row.key,row]));
-    rows=repeats.filter(row=>matchesSearch(row.result,q,row.record,row.notice));
-    for(const row of rows)row.primary=originals.get(row.duplicateOf)||originals.get(row.key);
+  if(activeFilter==='duplicates'||activeFilter==='all'){
+    rows=comparisonRows(expanded,activeFilter==='duplicates',q);
     tableSerials=new Set(rows.map(row=>row.key)).size;
   }else{
     const filtered=selected.filter(result=>sectionMatches(result,activeFilter)&&matchesSearch(result,q));
@@ -839,6 +916,26 @@ $('duplicateDialog').onclose=()=>{
 };
 $('theme').onclick=()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('pallet-theme',light?'light':'dark');}catch{}};
 document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{activeFilter=b.dataset.filter;renderTable();});
+$('resultsBody').addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button)return;
+  if(button.hasAttribute('data-compare'))return toggleComparison(button);
+  const panel=button.closest('.compare-row');
+  if(!panel)return;
+  const toggle=panel.previousElementSibling.querySelector('[data-compare]');
+  if(button.hasAttribute('data-collapse')){
+    toggleComparison(toggle);
+    toggle.focus();
+  }else if(button.hasAttribute('data-more')){
+    const row=tableRows[Number(toggle.dataset.compare)];
+    const offset=Number(button.dataset.more);
+    button.insertAdjacentHTML('beforebegin',comparisonContent(row,offset));
+    button.remove();
+    const next=panel.querySelectorAll('.compare-pair')[offset];
+    next.tabIndex=-1;
+    next.focus({preventScroll:true});
+  }
+});
 $('resultSearch').addEventListener('input',()=>{page=0;renderTable();});$('prevPage').onclick=()=>goTablePage(-1);$('nextPage').onclick=()=>goTablePage(1);
 document.querySelector('.table-wrap').addEventListener('scroll',()=>{if(!tableScrollFrame)tableScrollFrame=requestAnimationFrame(()=>{tableScrollFrame=0;trackTableScroll();});},{passive:true});
 function setResultSort(order) {resultSort=order;page=0;renderTable();persist();}
