@@ -14,7 +14,10 @@
 #teamUrl{color:var(--blue)}
 #teamClosed,.team-meta{justify-content:space-between}
 #teamStop,#teamDelete,#teamError{color:var(--red)}
-#teamError{margin-bottom:12px;border:1px solid var(--border);border-radius:10px;padding:12px}
+#teamError,#teamResult{border:1px solid var(--border);border-radius:10px;padding:12px;overflow-wrap:anywhere;user-select:text}
+#teamError{margin-bottom:12px}
+#teamResult{margin-top:12px;color:var(--accent)}
+#teamResult.failed{color:var(--red)}
 .team-meta{margin-top:14px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
 .team-check{margin:14px 0;font-size:15px;cursor:pointer}
 .team-check input{accent-color:var(--accent);height:18px;width:18px;margin:0}

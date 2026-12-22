@@ -1,17 +1,24 @@
 """Owner-only bridge to the PalletFinder checklist service."""
 import ctypes
 from ctypes import wintypes
+from contextlib import ExitStack
+from functools import lru_cache
+from http.client import HTTPException
+import socket
+import ssl
+import sys
 import threading
 import hmac
 import json
 import re
 import secrets
 from urllib.error import HTTPError, URLError
-from urllib.request import build_opener, HTTPRedirectHandler, Request
+from urllib.request import build_opener, HTTPRedirectHandler, Request, getproxies_environment
 
 import state_store
 
-ORIGIN = 'https://palletfinder-check.ttxstm.chatgpt.site'
+HOST = 'palletfinder-check.ttxstm.chatgpt.site'
+ORIGIN = 'https://' + HOST
 WINDOW = secrets.token_hex(32)
 _KEY_LOCK = threading.Lock()
 MAX_BODY = 1100000
@@ -77,6 +84,150 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+# WinHTTP uses the active Windows proxy configuration, including automatic
+# discovery and setup scripts. Keep a single destination for the manager key.
+WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY = 4
+WINHTTP_FLAG_SECURE = 0x00800000
+WINHTTP_OPTION_DISABLE_FEATURE = 63
+WINHTTP_DISABLE_REDIRECTS = 2
+WINHTTP_QUERY_STATUS_CODE = 19
+WINHTTP_QUERY_FLAG_NUMBER = 0x20000000
+MAX_RESPONSE = 32 * 1024 * 1024
+
+
+@lru_cache(maxsize=1)
+def _winhttp():
+    api = ctypes.WinDLL('winhttp.dll', use_last_error=True)
+    ptr, text, n, ok = ctypes.c_void_p, wintypes.LPCWSTR, wintypes.DWORD, wintypes.BOOL
+    def bind(name, result, *args):
+        f = getattr(api, 'WinHttp' + name)
+        f.argtypes, f.restype = args, result
+    bind('Open', ptr, text, n, text, text, n)
+    bind('SetTimeouts', ok, ptr, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int)
+    bind('Connect', ptr, ptr, text, wintypes.WORD, n)
+    bind('OpenRequest', ptr, ptr, text, text, text, text, ctypes.POINTER(text), n)
+    bind('SetOption', ok, ptr, n, ptr, n)
+    bind('SendRequest', ok, ptr, text, n, ptr, n, n, ctypes.c_size_t)
+    bind('ReceiveResponse', ok, ptr, ptr)
+    bind('QueryHeaders', ok, ptr, n, text, ptr, ptr, ptr)
+    bind('ReadData', ok, ptr, ptr, n, ptr)
+    bind('CloseHandle', ok, ptr)
+    return api
+
+
+def _windows_post(req, timeout):
+    api = _winhttp()
+    def check(value):
+        if not value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return value
+
+    with ExitStack() as stack:
+        def handle(value):
+            stack.callback(api.WinHttpCloseHandle, check(value))
+            return value
+        session = handle(api.WinHttpOpen('PalletFinder/Team', WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                                         None, None, 0))
+        ms = timeout * 1000
+        check(api.WinHttpSetTimeouts(session, min(ms, 5000), min(ms, 8000), ms, ms))
+        connection = handle(api.WinHttpConnect(session, HOST, 443, 0))
+        request = handle(api.WinHttpOpenRequest(connection, 'POST', '/api/check', None,
+                                                None, None, WINHTTP_FLAG_SECURE))
+        flags = wintypes.DWORD(WINHTTP_DISABLE_REDIRECTS)
+        check(api.WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE,
+                                   ctypes.byref(flags), ctypes.sizeof(flags)))
+        headers = 'Content-Type: application/json\r\nAuthorization: ' + req.get_header('Authorization') + '\r\n'
+        size = len(req.data)
+        check(api.WinHttpSendRequest(request, headers, len(headers), req.data, size, size, 0))
+        check(api.WinHttpReceiveResponse(request, None))
+        status = wintypes.DWORD()
+        length = wintypes.DWORD(ctypes.sizeof(status))
+        check(api.WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                                     None, ctypes.byref(status), ctypes.byref(length), None))
+        buf, count = ctypes.create_string_buffer(65536), wintypes.DWORD()
+        raw = bytearray()
+        limit = MAX_RESPONSE if status.value == 200 else 4096
+        while len(raw) <= limit:
+            check(api.WinHttpReadData(request, buf, len(buf), ctypes.byref(count)))
+            if not count.value:
+                break
+            raw.extend(buf[:count.value])
+        return status.value, raw
+
+
+def _post(req, timeout):
+    # Honor an explicitly configured HTTPS_PROXY as before. Do not retry
+    # through another transport if the selected proxy rejects the connection.
+    if sys.platform == 'win32' and not getproxies_environment().get('https'):
+        return _windows_post(req, timeout)
+    try:
+        with build_opener(NoRedirect()).open(req, timeout=timeout) as response:
+            return response.getcode(), response.read(MAX_RESPONSE + 1)
+    except HTTPError as exc:
+        with exc:
+            return exc.code, exc.read(4096)
+
+
+def _network_error(exc):
+    cause = exc.reason if isinstance(exc, URLError) else exc
+    code = getattr(cause, 'winerror', None) or getattr(cause, 'errno', None)
+    if isinstance(cause, socket.gaierror) or code in (12007, 11001, 11002, 11004):
+        reason = 'Не удалось найти адрес сервиса (DNS).'
+    elif isinstance(cause, TimeoutError) or code in (12002, 10060):
+        reason = 'Сервис проверок не ответил вовремя.'
+    elif isinstance(cause, ssl.SSLCertVerificationError) or code in (12037, 12038, 12045, 12057, 12170, 12175, 12179):
+        reason = 'Не удалось проверить сертификат сервиса. Проверьте дату и время на ПК.'
+    elif isinstance(cause, ssl.SSLError) or code in (12044, 12157):
+        reason = 'Не удалось установить защищённое соединение (TLS).'
+    elif code in (12015, 12166, 12167, 12178, 12180) or 'Tunnel connection failed' in str(cause):
+        reason = 'Ошибка подключения через прокси. Уточните настройки у системного администратора.'
+    elif code in (5, 10013):
+        reason = 'Windows не разрешила подключение к сервису проверок.'
+    elif code in (12030, 10053, 10054):
+        reason = 'Соединение с сервисом прервалось.'
+    else:
+        reason = 'Не удалось подключиться к сервису проверок.'
+    suffix = f' Код {code}.' if isinstance(code, int) else ''
+    return f'{reason}{suffix} Проверьте доступ к {HOST} по HTTPS (порт 443).'
+
+
+def _decode(status, raw, cmd):
+    if len(raw) > MAX_RESPONSE:
+        raise ValueError('Ответ сервиса слишком большой. Обратитесь к администратору.')
+    try:
+        result = json.loads(raw)
+    except (ValueError, RecursionError):
+        result = None
+    if status != 200:
+        message = result.get('error') if isinstance(result, dict) else None
+        if isinstance(message, str) and 0 < len(message) <= 250:
+            raise ValueError(message)
+        if status == 407:
+            reason = 'Прокси требует входа. Обратитесь к системному администратору.'
+        elif 300 <= status < 400:
+            reason = 'Получено перенаправление. Проверьте, нужен ли вход в рабочую сеть.'
+        elif status in (401, 403, 451):
+            reason = 'Доступ к сервису отклонён. Уточните у администратора сети, разрешён ли доступ.'
+        elif status == 413:
+            reason = 'Слишком большой список. Разделите его на части.'
+        elif status == 429:
+            reason = 'Слишком много запросов. Повторите через минуту.'
+        else:
+            reason = 'Сервис проверок временно недоступен. Повторите позже.'
+        raise ValueError(f'{reason} {HOST} · HTTP {status}.')
+    valid = isinstance(result, dict) and {
+        'list': isinstance(result.get('tasks'), list),
+        'read': isinstance(result.get('task'), dict),
+        'create': isinstance(result.get('id'), str) and isinstance(result.get('link'), str)
+                  and bool(re.fullmatch('[a-f0-9]{64}', result['link'])),
+        'close': bool(result.get('closed')),
+        'delete': result.get('removed') is True,
+    }[cmd]
+    if not valid:
+        raise ValueError(f'Вместо ответа сервиса получены другие данные. Проверьте в браузере доступ к {HOST}.')
+    return result
+
+
 def call(body):
     if not isinstance(body, dict):
         raise ValueError('Некорректный запрос.')
@@ -95,26 +246,18 @@ def call(body):
     req = Request(ORIGIN + '/api/check', data=data, headers={
         'Content-Type': 'application/json', 'Authorization': 'Bearer pf1_' + key,
         'User-Agent': 'PalletFinder/Team'})
-    try:
-        # Only repeat reads. Never replay a mutation after an uncertain response.
-        for timeout in ([7, 12] if body['cmd'] in ('list','read') else [18]):
-            try:
-                with build_opener(NoRedirect()).open(req, timeout=timeout) as response:
-                    result = json.load(response)
-                break
-            except HTTPError:
-                raise
-            except (URLError, OSError):
-                if timeout != 7:
-                    raise
-    except HTTPError as exc:
+    # Retry only reads after a transient connection failure. Creating a second
+    # task would be unsafe if the first response was lost on the way back.
+    cmd = body['cmd']
+    for timeout in ([7, 12] if cmd in ('list', 'read') else [18]):
         try:
-            message = json.loads(exc.read(4096)).get('error')
-        except (ValueError, AttributeError):
-            message = None
-        raise ValueError(message or 'Не удалось получить задание. Проверьте доступ и повторите.') from None
-    except (ValueError, URLError, OSError):
-        raise ValueError('Нет связи с сервисом проверок. Проверьте интернет и повторите.') from None
+            status, raw = _post(req, timeout)
+            break
+        except (OSError, HTTPException) as exc:
+            code = getattr(exc, 'winerror', None)
+            if timeout != 7 or (code and code not in (12002, 12029, 12030, 10054, 10060)):
+                raise ValueError(_network_error(exc)) from None
+    result = _decode(status, raw, cmd)
     task = result.get('task', result)
     link = task.pop('link', None)
     if isinstance(link, str) and re.fullmatch('[a-f0-9]{64}', link):

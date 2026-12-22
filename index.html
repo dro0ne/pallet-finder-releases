@@ -93,7 +93,12 @@
       <label class="team-check"><input id="teamStores" type="checkbox"> Показать сотруднику магазины с подсветкой, коды и примечания</label>
       <div id="teamPreview" class="team-scroll"></div>
       <p>Управлять заданием можно из этого профиля Windows. На сервер попадут только название и строки из предпросмотра. Любой, кому вы передадите ссылку, сможет ввести ник и ставить отметки. Ник вводится без пароля.</p>
-      <div class="team-tools"><button type="submit" class="primary" id="teamSubmit">Создать ссылку</button><button type="button" class="button" id="teamCancel">К заданиям</button></div>
+      <div class="team-tools">
+        <button type="submit" class="primary" id="teamSubmit">Создать ссылку</button>
+        <button type="button" class="button" id="teamTest" title="Проверить доступ к сервису без отправки серийников">Проверить связь</button>
+        <button type="button" class="button" id="teamCancel">К заданиям</button>
+      </div>
+      <div id="teamResult" role="status" hidden></div>
     </form>
     <section id="teamView" hidden>
       <div id="teamShare" class="team-tools">

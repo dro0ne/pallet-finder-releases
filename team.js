@@ -154,13 +154,24 @@ function teamGroups(items,marks,events,person){
   let generation=0,timer,task=null,items=[],members=[],marks=new Map(),events=[],filter='all',preview=[],output=[];
   let selectedPerson='',staff=teamPeopleModel([],[],0,0,false),unavailable=false;
   const setError=s=>{$('teamError').textContent=s;$('teamError').hidden=!s};
+  function formStatus(text,busy=false,failed=false){
+    $('teamSubmit').disabled=$('teamTest').disabled=busy;
+    const message=$('teamResult');
+    message.textContent=text;
+    message.hidden=!text;
+    message.classList.toggle('failed',failed);
+    if(text)message.scrollIntoView({block:'nearest'});
+  }
   async function request(cmd,params={}){
     let response;
     try{
       response=await fetch('http://127.0.0.1:8875/api/team',{method:'POST',credentials:'omit',
         headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd,_window:session,...params}),
-        signal:AbortSignal.timeout(22000)});
-    }catch{throw Error('Нет связи с приложением. Откройте PalletFinder и повторите.')}
+        signal:AbortSignal.timeout(50000)});
+    }catch(err){
+      if(err.name==='TimeoutError')throw Error('Приложение не дождалось ответа. Проверьте подключение к рабочей сети.');
+      throw Error('Нет связи с приложением. Откройте PalletFinder и повторите.');
+    }
     const data=await response.json();
     if(!response.ok)throw Error(data.error||'Не удалось получить задание.');
     return data;
@@ -195,7 +206,7 @@ function teamGroups(items,marks,events,person){
     $('teamScope').textContent='Раздел «'+sectionLabels[activeFilter]+'»'+(q?' · поиск «'+q+'»':'')+
       ' · '+format(preview.length)+' уникальных номеров. Повторы объединены, все возможные палеты сохранены.';
     $('teamStores').checked=false;
-    $('teamSubmit').disabled=false;
+    formStatus('');
     showPreview();$('teamName').select();
   }
   function presence(p){
@@ -336,12 +347,21 @@ function teamGroups(items,marks,events,person){
       await refresh($('teamPick').value);
     }catch(e){if(g===generation){setError(e.message);$('teamEmpty').textContent='Задания не загружены.'}}
   }
+  $('teamTest').onclick=async()=>{
+    if($('teamTest').disabled)return;
+    const g=generation;
+    formStatus('Проверяем связь без отправки списка…',true);
+    try{
+      await request('list');
+      if(g===generation)formStatus('Сервис ответил. Список не отправлялся, задание не создавалось.');
+    }catch(err){if(g===generation)formStatus(err.message,false,true)}
+  };
   $('teamStart').onsubmit=async e=>{
     e.preventDefault();
     const g=generation,title=$('teamName').value.trim();
     if($('teamSubmit').disabled)return;
-    if(!title){setError('Введите название задания.');return}
-    $('teamSubmit').disabled=true;setError('');
+    if(!title){formStatus('Введите название задания.',false,true);return}
+    formStatus('Создаём ссылку…',true);
     try{
       const sent=preview.map(x=>({...x,store:$('teamStores').checked?x.store:''}));
       const created=await request('create',{title,items:sent});
@@ -359,7 +379,9 @@ function teamGroups(items,marks,events,person){
       request('list').then(({tasks})=>{
         if(view===generation)fillPicker(tasks,created.id);
       }).catch(()=>{});
-    }catch(err){if(g===generation){setError(err.message+' Если связь прервалась, проверьте список заданий перед повтором.');$('teamSubmit').disabled=false}}
+    }catch(err){
+      if(g===generation)formStatus(err.message+' Перед повтором нажмите «К заданиям» и проверьте, появилась ли ссылка.',false,true);
+    }
   };
   async function finish(remove){
     const id=task.id,g=generation;
