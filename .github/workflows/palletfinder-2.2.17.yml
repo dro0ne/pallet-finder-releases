@@ -1,0 +1,118 @@
+name: Build and verify PalletFinder 2.2.17
+on:
+  push:
+    branches: ['release/palletfinder-2.2.17']
+permissions:
+  contents: write
+concurrency: palletfinder-release-2-2-17
+jobs:
+  package:
+    if: github.repository == 'dro0ne/pallet-finder-releases'
+    runs-on: windows-2022
+    timeout-minutes: 14
+    env:
+      RELEASE_COMMIT: '5ca008291cb046c5945aff2219d4927e8a90e3cd'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Test exports, matching, state and updates
+        run: |
+          if ((git rev-parse HEAD) -ne $env:RELEASE_COMMIT) { throw 'Unexpected release commit' }
+          node --test (Get-ChildItem tests/*.test.cjs).FullName
+          if ($LASTEXITCODE) { throw 'JavaScript tests failed' }
+          # Use a normal path for temporary test files instead of runneradmin's 8.3 alias.
+          $env:TMPDIR = $env:RUNNER_TEMP
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          python -B -m unittest discover -s tests -p "test_*.py"
+      - name: Build Windows EXE without user data
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements-build.txt
+          if ($LASTEXITCODE) { throw 'Unable to install build tools' }
+          @'
+          const vmtest=require('node:vm'),fileSystem=require('node:fs');
+          const harness=fileSystem.readFileSync('tests/app-search.test.cjs','utf8').split("test('244")[0];
+          const {app:demoApp,workbookFiles:unpack,sheetRows:readRows}=new Function('require','__dirname',harness+";return {app,workbookFiles,sheetRows}")(require,require('node:path').resolve('tests'));
+          const {run:execute}=demoApp();
+          execute(`base=parseBase({name:'Demo',sheet:'Sheet',rows:{1:{0:'Model',1:'SN'},2:{0:'A',1:'123456789'},3:{0:'A',1:'123456789'},4:{0:'Pallet 7'}}});
+          setIncomingSource({name:'Demo',sheet:'List',entries:[{query:'123456789',cell:'C2',sap:'11CT0001'},{query:'00123456789',cell:'C3',sap:'13CT0001'}]});
+          runIncoming();download=blob=>globalThis.exported=blob;exportXlsx();`);
+          execute('exported').arrayBuffer().then(data=>fileSystem.writeFileSync('verified-export.xlsx',Buffer.from(data)));
+          '@ | node -
+          if ($LASTEXITCODE) { throw 'Unable to create the test workbook' }
+          @'
+          from openpyxl import load_workbook
+          book = load_workbook('verified-export.xlsx')
+          assert book.sheetnames[-3:] == ['Для печати', 'Сводка', 'Проверка']
+          paper = book['Для печати']
+          assert paper.max_row == 3 and paper.print_title_rows == '$1:$1' and paper.page_setup.fitToWidth == 1
+          audit = book['Проверка']
+          assert audit.max_row == 3 and all(audit.cell(i, 5).hyperlink for i in (2, 3))
+          for sheet, last in zip(book.worksheets[:2], ['I','U'], strict=True):
+              rows = list(sheet.values)
+              assert rows[0][-2:] == ('Раздел','Дубль') and len(rows) == 5
+              assert sheet.auto_filter.ref == f'A1:{last}5'
+              assert sum(row[-1] == 'Дубль' for row in rows[1:]) == 3
+              assert [row[0] for row in rows[1:] if not row[-1]] == ['123456789']
+              for cells in list(sheet.rows)[1:]:
+                  is11 = cells[0].value == '123456789'
+                  net = cells[3 if last == 'I' else 15]
+                  assert net.value.splitlines()[0] == ('Перекрёсток' if is11 else 'Пятёрочка')
+                  assert net.fill.fgColor.rgb == ('FFD6F0DF' if is11 else 'FFFFDAD6')
+              print('SAP network and filter verified',sheet.title,sheet.auto_filter.ref)
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Invalid duplicate filter in XLSX' }
+          python -B build.py
+          if ($LASTEXITCODE) { throw 'Unable to generate HTML' }
+          git diff --exit-code --ignore-space-at-eol -- 'Поиск палет.html'
+          if ($LASTEXITCODE) { throw 'Inline HTML differs from tested sources' }
+          python -m PyInstaller --noconfirm PalletFinder.spec
+      - name: Verify the packaged version, resources and local storage
+        run: |
+          $file = Get-Item -LiteralPath 'dist/PalletFinder.exe'
+          if ($file.VersionInfo.ProductVersion -ne '2.2.17' -or $file.Length -gt 50MB) { throw 'Invalid executable' }
+          $check = Start-Process -FilePath $file.FullName -ArgumentList '--self-check','exe-check.json' -WindowStyle Hidden -PassThru -Wait
+          if ($check.ExitCode -ne 0) { throw 'Self check failed' }
+          $info = Get-Content -Raw -LiteralPath 'exe-check.json' | ConvertFrom-Json
+          $info | ConvertTo-Json
+          if ($info.version -ne '2.2.17' -or !$info.frozen -or !$info.google_module_bundled -or !$info.local_history_module_bundled -or !$info.local_history_writable -or !$info.profile_writable) { throw 'Self check incomplete' }
+          $html = Get-Content -Raw -Encoding utf8 -LiteralPath 'Поиск палет.html'
+          if (!$html.Contains('id="teamTest"') -or !$html.Contains('id="teamPrint"') -or !$html.Contains('id="teamRoster"') -or !$html.Contains('<!-- TEAM_WINDOW -->') -or $html.Contains('<meta name="pf-window"') -or $html.Contains('const showAdmin') -or ([regex]::Matches($html, '</body>')).Count -ne 1) { throw 'Unexpected production HTML' }
+          if ($info.html_sha256 -ne (Get-FileHash -LiteralPath 'Поиск палет.html').Hash) { throw 'Packaged HTML mismatch' }
+          $hash = (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+          "$hash  PalletFinder.exe" | Set-Content -Encoding ascii -LiteralPath 'SHA256SUMS-v2217.txt'
+          Write-Host "PalletFinder.exe SHA256 $hash"
+      - name: Verify the draft assets and publish version 2.2.17
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = $env:GITHUB_REPOSITORY
+          $latest = gh api "repos/$repo/releases/latest" --jq .tag_name
+          $head = gh api "repos/$repo/git/ref/heads/main" --jq .object.sha
+          if ($latest -ne 'v2.2.16' -or $head -notin @('2c834bac07aeff8bcc2f3f3ce7fcc8d5ba24c9a5', $env:RELEASE_COMMIT)) { throw 'Upstream changed, check before publishing' }
+          @'
+          - В окне «Передать список» появилась кнопка «Проверить связь». Она проверяет доступ к заданиям без отправки серийников и создания ссылки.
+          - Для подключения к сервису программа использует сетевые настройки Windows, включая автоматическую настройку прокси. Явно заданный HTTPS_PROXY сохраняет приоритет.
+          - При сбое программа показывает причину и доступный код ошибки. Текст можно передать ИТ-специалисту. Если сеть запрещает доступ к сервису, понадобится помощь администратора.
+          - После обрыва связи во время создания ссылки нажмите «К заданиям» и проверьте, сохранилось ли задание, прежде чем отправлять список повторно.
+          - Для установки откройте «Обновление» и нажмите «Обновить и перезапустить».
+          '@ | Set-Content -Encoding utf8 -LiteralPath 'release-notes.txt'
+          gh release create v2.2.17 ./dist/PalletFinder.exe ./SHA256SUMS-v2217.txt --draft --target $env:RELEASE_COMMIT --title '2.2.17 — Проверка связи с сервисом заданий' --notes-file release-notes.txt
+          if ($LASTEXITCODE) { throw 'Draft creation failed' }
+          $drafts = gh api "repos/$repo/releases" | ConvertFrom-Json
+          $draft = $drafts | Where-Object { $_.tag_name -eq 'v2.2.17' -and $_.draft }
+          if (!$draft -or $draft.target_commitish -ne $env:RELEASE_COMMIT -or $draft.assets.Count -ne 2) { throw 'Unexpected release draft' }
+          foreach ($path in @('dist/PalletFinder.exe','SHA256SUMS-v2217.txt')) {
+            $file = Get-Item -LiteralPath $path
+            $asset = $draft.assets | Where-Object { $_.name -eq $file.Name }
+            $digest = 'sha256:' + (Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+            if ($asset.state -ne 'uploaded' -or $asset.digest -ne $digest -or $asset.size -ne $file.Length) { throw "Asset mismatch: $path" }
+          }
+          gh release edit v2.2.17 --draft=false --latest
