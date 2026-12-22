@@ -80,6 +80,13 @@
 <dialog id="teamDialog" aria-labelledby="teamHeading">
   <div class="dialog-head"><h2 id="teamHeading">Проверки сотрудников</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div>
   <div class="teams">
+    <div class="team-host">
+      <div id="teamHosting" role="group" aria-label="Где хранится задание">
+        <button type="button" data-hosting="pc" aria-pressed="true">Этот ПК</button>
+        <button type="button" data-hosting="cloud" aria-pressed="false">Облако</button>
+      </div>
+      <span id="teamHostNote">Сотрудники могут работать из любой сети, пока ПК включён и программа открыта.</span>
+    </div>
     <div class="team-tools" id="teamTools">
       <select id="teamPick" aria-label="Выбрать задание"></select>
       <button class="button" id="teamReload">Обновить</button>
@@ -92,7 +99,8 @@
       <p id="teamScope"></p>
       <label class="team-check"><input id="teamStores" type="checkbox"> Показать сотруднику магазины с подсветкой, коды и примечания</label>
       <div id="teamPreview" class="team-scroll"></div>
-      <p>Управлять заданием можно из этого профиля Windows. На сервер попадут только название и строки из предпросмотра. Любой, кому вы передадите ссылку, сможет ввести ник и ставить отметки. Ник вводится без пароля.</p>
+      <p id="teamPcNotice">Список и отметки сохраняются на этом ПК. По временной ссылке любой получатель сможет ввести ник и отмечать позиции. Запросы проходят через сервис localhost.run. Используйте его только если это разрешено в вашей сети.</p>
+      <p id="teamCloudNotice" hidden>Управлять заданием можно из этого профиля Windows. На сервер попадут только название и строки из предпросмотра. Любой, кому вы передадите ссылку, сможет ввести ник и ставить отметки. Ник вводится без пароля.</p>
       <div class="team-tools">
         <button type="submit" class="primary" id="teamSubmit">Создать ссылку</button>
         <button type="button" class="button" id="teamTest" title="Проверить доступ к сервису без отправки серийников">Проверить связь</button>
@@ -104,8 +112,11 @@
       <div id="teamShare" class="team-tools">
         <input id="teamUrl" aria-label="Ссылка сотрудника" readonly>
         <button id="teamCopy" class="primary">Скопировать ссылку</button>
+        <button id="teamEnable" class="primary" hidden>Включить доступ</button>
+        <button id="teamPause" class="button" hidden>Приостановить</button>
         <button id="teamStop" class="button">Закрыть доступ</button>
       </div>
+      <div id="teamPcState" role="status" hidden></div>
       <div id="teamClosed" class="team-tools" hidden>Доступ закрыт. Итоги сохранены.<button class="text-btn" id="teamDelete">Удалить задание</button></div>
       <div class="team-meta"><span id="teamSync" role="status"></span><span id="teamPeople"></span></div>
       <section id="teamStaff" hidden aria-label="Сотрудники задания">

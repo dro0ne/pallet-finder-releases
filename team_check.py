@@ -234,7 +234,11 @@ def call(body):
     proof = body.pop('_window', '')
     if not isinstance(proof, str) or not proof.isascii() or not hmac.compare_digest(proof, WINDOW):
         raise ValueError('Откройте проверку через ярлык PalletFinder.')
-    if body.get('cmd') not in OPERATIONS:
+    hosting = body.pop('hosting', 'cloud')
+    if hosting == 'pc':
+        import pc_server
+        return pc_server.call(body)
+    if hosting != 'cloud' or body.get('cmd') not in OPERATIONS:
         raise ValueError('Неизвестная операция.')
     try:
         key = _owner_key()

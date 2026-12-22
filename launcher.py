@@ -76,7 +76,17 @@ def self_check(output):
     probe.write_text('ok', encoding='utf-8')
     probe.unlink()
     with state_store.StateStore().connect() as history_db:history_db.execute('SELECT 1').fetchone()
+    # Inspect the bundled employee assets without opening a port or the user's task database.
+    import pc_server
+    if FROZEN:
+        from waitress import create_server
+        if not callable(create_server):
+            raise RuntimeError('Не удалось загрузить сервер для сотрудников.')
+    web = pc_server.EmployeePage(None)
+    if not all(raw for _,raw,_ in web.files.values()) or b'pf-window' in web.files['/'][1]:
+        raise RuntimeError('Ошибка в файлах страницы сотрудника.')
     result = {
+        'employee_page_bundled': True,
         'version': VERSION,
         'frozen': FROZEN,
         'elevated': bool(ctypes.windll.shell32.IsUserAnAdmin()),

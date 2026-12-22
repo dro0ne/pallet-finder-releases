@@ -6,7 +6,9 @@ a = Analysis(
     [str(root / 'launcher.py')],
     pathex=[str(root)],
     binaries=[],
-    datas=[(str(root / 'Поиск палет.html'), '.'), (str(root / 'app.ico'), '.')],
+    datas=[(str(root / 'Поиск палет.html'), '.'), (str(root / 'app.ico'), '.')] + [
+        (str(root / 'worker_web' / name), 'worker_web') for name in ('index.html','check.js','check.css')
+    ],
     hiddenimports=[],
     hookspath=[],
     runtime_hooks=[],

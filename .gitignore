@@ -24,4 +24,5 @@ release-notes.txt
 *.db
 team-owner.dat
 team-site/
+worker_web/node_modules/
 *.xlsx
