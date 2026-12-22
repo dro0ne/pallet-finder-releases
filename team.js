@@ -1,0 +1,430 @@
+// Use the rendered section (including its search box), but keep every possible pallet for each serial.
+function teamSnapshot(){
+  const keys=new Set(tableRows.map(r=>r.key));
+  const selected=scopedResults();
+  const repeats=resultQueries?batchSummary(batchSource||resultQueries).duplicates:[];
+  const expanded=expandResultRows(orderedRows(selected),repeats);
+  return paperRows(expanded,activeFilter).filter(r=>keys.has(r.key)).map(({values:[serial,,pallet,model,store]})=>
+    ({serial,pallet,model,store:store==='Нет данных'?'':store}));
+}
+
+function teamNeedsReview(item,mark){
+  if(mark?.status==='missing'||mark?.note)return true;
+  if(mark?.status!=='found')return false;
+  const planned=item.pallet.split('\n')[0].trim();
+  return !/^\d+$/.test(planned)||Boolean(mark.actual&&planned!==mark.actual.trim());
+}
+
+// Build one immutable checklist for the preview and Excel, even when the journal has several edits.
+function teamPaperReport(title,items,marks,person=null,serials=null){
+  const rows=[];
+  let found=0,missing=0;
+  items.forEach((item,pos)=>{
+    const m=person?person.latest.get(pos):marks.get(pos);
+    if((person&&!m)||(serials&&!serials.has(item.serial)))return;
+    const checked=m?.status==='found';
+    if(checked)found++;else if(m?.status==='missing')missing++;
+    const planned=item.pallet==='Не найден'?'':item.pallet;
+    const actual=checked?m.actual?.trim():'';
+    const place=actual&&planned&&actual!==planned?actual+'\nВ базе · '+planned:actual||planned;
+    const revised=person&&marks.get(pos)?.id!==m.id;
+    const model=[item.model,revised?'Изменено позже':''].filter(Boolean).join('\n');
+    rows.push({values:[item.serial,checked?'✓':'',place,model,item.store||'']});
+  });
+  const pending=rows.length-found-missing;
+  return {title,rows,found,missing,pending,summary:'Всего '+format(rows.length)+' · Найдено '+format(found)+' · Не найдено '+format(missing)+' · Не проверено '+format(pending)};
+}
+
+function teamPrintHTML(report){
+  const title=esc(report.title);
+  const rows=report.rows.map(({values})=>'<tr>'+values.map((v,i)=>'<td'+(i===1?' class="mark"':'')+'>'+esc(v)+'</td>').join('')+'</tr>').join('');
+  return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>'+title+'</title><style>'+
+    '@page{size:A4 portrait;margin:11mm 10mm 12mm}*{box-sizing:border-box}body{margin:0;color:#111;background:white;font:10pt/1.26 Arial,sans-serif}'+
+    'table{border-collapse:collapse;table-layout:fixed;width:100%}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}'+
+    'th,td{border:.25mm solid #646464;vertical-align:middle;padding:1.55mm;overflow-wrap:anywhere;white-space:pre-line;text-align:left}'+
+    'th{font-size:9pt;background:#edf0f2;print-color-adjust:exact}th.banner{padding:0 0 3mm;border:none;background:white;font-weight:400}'+
+    'h1{font-size:14pt;margin:0 0 1.4mm}td{height:9mm}td:first-child{font-weight:bold;font-size:9.5pt}td:nth-child(3),th:nth-child(2),th:nth-child(3){text-align:center}'+
+    '.mark{font:16pt/1 "Segoe UI Symbol",Arial,sans-serif;text-align:center;padding:0}'+
+    '@media screen{body{padding:6mm;min-width:660px;max-width:210mm;margin:auto}}'+
+    '</style></head><body><table><colgroup><col style="width:22%"><col style="width:6%"><col style="width:13%"><col style="width:34%"><col style="width:25%"></colgroup>'+
+    '<thead><tr><th colspan="5" class="banner"><h1>'+title+'</h1>'+esc(report.summary)+'</th></tr>'+
+    '<tr><th>Серийный номер</th><th aria-label="Найдено">✓</th><th>Палета</th><th>Оборудование</th><th>Магазин / ремонт</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table><\/body><\/html>';
+}
+
+function teamWorkbook(rows,report=null){
+  const xml=s=>esc(String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,''));
+  const prefix='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const ns='http://schemas.openxmlformats.org/';
+  const rel=ns+'officeDocument/2006/relationships';
+  function relationships(type,target){
+    return prefix+'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+type+'" Target="'+target+'"/></Relationships>';
+  }
+  const lines=rows.map((row,i)=>{
+    const cells=row.map((s,j)=>'<c r="'+columnName(j)+(i+1)+'" t="inlineStr" s="'+(i?8:7)+'"><is><t xml:space="preserve">'+xml(s)+'</t></is></c>').join('');
+    return '<row r="'+(i+1)+'">'+cells+'</row>';
+  });
+  const cols=[24,19,21,18,35,34,19,23,42,18].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
+  const types='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  const main=ns+'spreadsheetml/2006/main';
+  const files={
+    '[Content_Types].xml':prefix+'<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+types+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+types+'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="'+types+'styles+xml"/></Types>',
+    '_rels/.rels':relationships('officeDocument','xl/workbook.xml'),
+    'xl/workbook.xml':prefix+'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="Проверка" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':relationships('worksheet','worksheets/sheet1.xml').replace('</Relationships>','<Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>'),
+    'xl/styles.xml':workbookStyles(),
+    'xl/worksheets/sheet1.xml':prefix+'<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" state="frozen" topLeftCell="A2" activePane="bottomLeft"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+lines.join('')+'</sheetData><autoFilter ref="A1:J'+rows.length+'"/></worksheet>'
+  };
+  if(report){
+    files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet2.xml" ContentType="'+types+'worksheet+xml"/></Types>');
+    files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId3" Type="'+rel+'/worksheet" Target="worksheets/sheet2.xml"/></Relationships>');
+    files['xl/workbook.xml']=files['xl/workbook.xml'].replace('</sheets>',`<sheet name="Для печати" sheetId="2" r:id="rId3"/></sheets><definedNames>
+      <definedName name="_xlnm.Print_Titles" localSheetId="1">'Для печати'!$1:$1</definedName>
+      <definedName name="_xlnm.Print_Area" localSheetId="1">'Для печати'!$A$1:$E$${report.rows.length+1}</definedName>
+    </definedNames>`);
+    files['xl/worksheets/sheet2.xml']=paperSheet(report.rows,xml,report);
+  }
+  return zipStored(files);
+}
+
+// A nickname is a label, not a key. The server assigns one profile per registration.
+function teamPresence(p,now,windowMs,closed){
+  p.contact=Math.max(p.seen||0,p.last);
+  p.online=Boolean(!closed&&!p.departed&&p.contact&&now-p.contact<windowMs);
+}
+
+function teamPeopleModel(members,events,now,windowMs,closed){
+  const people=new Map(),authors=new Map(),names=new Map(),previous=new Map(),removed=new Set();
+  function add(id,member){
+    const p={...member,id,changes:[],latest:new Map(),found:0,missing:0};
+    people.set(id,p);
+    const key=p.nick.trim().toLocaleLowerCase('ru-RU');
+    if(!names.has(key))names.set(key,[]);
+    names.get(key).push(p);
+    return p;
+  }
+  for(const member of members)add(member.profile||'old:'+member.nick,member);
+  for(const m of events){
+    const id=m.profile||'old:'+m.nick;
+    const person=people.get(id)||add(id,{nick:m.nick,joined:null});
+    person.changes.push(m);
+    person.latest.set(m.pos,m);
+    authors.set(m.id,person);
+    if(m.status==='pending'&&['missing','found'].includes(previous.get(m.pos)?.status))removed.add(m.id);
+    previous.set(m.pos,m);
+  }
+  for(const group of names.values()){
+    group.forEach((p,index)=>{
+      p.name=group.length>1?p.nick+' · №'+(index+1):p.nick;
+      p.last=p.changes.at(-1)?.at||0;
+      teamPresence(p,now,windowMs,closed);
+      p.revised=0;
+      for(const row of p.latest.values()){
+        if(previous.get(row.pos)?.id!==row.id)p.revised++;
+        if(row.status==='found')p.found++;
+        if(row.status==='missing')p.missing++;
+      }
+    });
+  }
+  return {people,authors,removed};
+}
+
+function teamGroups(items,marks,events,person){
+  const log=person?person.changes:events;
+  const all=person
+    ?[...person.latest.values()].sort((a,b)=>b.id-a.id).map(m=>({item:items[m.pos],m}))
+    :items.map((item,pos)=>({item,m:marks.get(pos)}));
+  const groups={all,pending:[],found:[],missing:[],review:[],events:log.slice().reverse().map(m=>({item:items[m.pos],m}))};
+  for(const row of all){
+    groups[row.m?.status||'pending'].push(row);
+    if(teamNeedsReview(row.item,row.m))groups.review.push(row);
+  }
+  return groups;
+}
+
+(()=>{
+  const dlg=$('teamDialog');
+  const label={all:'Все',pending:'Осталось',found:'Найдено',missing:'Не найдено',review:'Сверить',events:'Журнал'};
+  const status=m=>!m||m.status==='pending'?'Не проверено':label[m.status];
+  const date=t=>new Date(t).toLocaleString('ru-RU');
+  const heads=['Серийник','Палета по базе','Статус','Факт. палета','Оборудование','Магазин / ремонт','Ник','Время','Комментарий','Сверить'];
+  const session=document.querySelector('meta[name="pf-window"]')?.content;
+  if(!session)return;
+  $('teamOpen').hidden=$('teamCreate').hidden=false;
+  let generation=0,timer,task=null,items=[],members=[],marks=new Map(),events=[],filter='all',preview=[],output=[];
+  let selectedPerson='',staff=teamPeopleModel([],[],0,0,false),unavailable=false;
+  const setError=s=>{$('teamError').textContent=s;$('teamError').hidden=!s};
+  async function request(cmd,params={}){
+    let response;
+    try{
+      response=await fetch('http://127.0.0.1:8875/api/team',{method:'POST',credentials:'omit',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd,_window:session,...params}),
+        signal:AbortSignal.timeout(22000)});
+    }catch{throw Error('Нет связи с приложением. Откройте PalletFinder и повторите.')}
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Не удалось получить задание.');
+    return data;
+  }
+  function change(next){
+    clearTimeout(timer);generation++;setError('');
+    $('teamStart').hidden=next!=='new';$('teamTools').hidden=next==='new';
+    $('teamView').hidden=next!=='view';$('teamEmpty').hidden=next!=='wait';
+    $('teamHeading').textContent=next==='new'?'Передать список сотруднику':'Проверки сотрудников';
+    if(!dlg.open)dlg.showModal();
+    $('teamNew').disabled=!tableRows.length;
+    return generation;
+  }
+  function table(id,headers,rows,styles=[]){
+    const container=$(id),scroll=container.scrollTop;
+    container.innerHTML=rows.length?'<table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(row=>'<tr>'+row.map((v,i)=>'<td class="'+(styles[i]?.(v)||'')+'">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':
+      '<p class="team-empty">В этом разделе нет позиций.</p>';
+    container.scrollTop=scroll;
+  }
+  function showPreview(){
+    const stores=$('teamStores').checked;
+    table('teamPreview',['Серийник','Палета','Оборудование',...(stores?['Магазин / ремонт']:[])],
+      preview.map(x=>[x.serial,x.pallet,x.model,...(stores?[x.store]:[])]),[()=>'tsn',()=>'tplace']);
+  }
+  function create(){
+    preview=teamSnapshot();
+    if(!preview.length){toast('Выберите непустой раздел результатов.');return}
+    change('new');
+    $('teamName').value='Проверка · '+new Date().toLocaleDateString('ru-RU');
+    const q=$('resultSearch').value.trim();
+    $('teamScope').textContent='Раздел «'+sectionLabels[activeFilter]+'»'+(q?' · поиск «'+q+'»':'')+
+      ' · '+format(preview.length)+' уникальных номеров. Повторы объединены, все возможные палеты сохранены.';
+    $('teamStores').checked=false;
+    $('teamSubmit').disabled=false;
+    showPreview();$('teamName').select();
+  }
+  function presence(p){
+    if(task.closed)return 'Задание закрыто';
+    if(p.departed)return 'Вышел · '+date(p.departed);
+    if(unavailable)return 'Нет связи с сервером';
+    if(p.online)return 'В задании';
+    if(p.contact)return 'Последняя связь · '+date(p.contact);
+    return p.joined?'Вход · '+date(p.joined):'Ранние отметки';
+  }
+  function displayPeople(){
+    const roster=$('teamRoster'),person=staff.people.get(selectedPerson);
+    const people=[...staff.people.values()];
+    $('teamShare').hidden=!!task.closed||!!person;
+    $('teamClosed').hidden=!task.closed||!!person;
+    $('teamMeter').hidden=!!person;
+    $('teamStaff').hidden=!people.length;
+    $('teamProfile').hidden=!person;roster.hidden=!!person;
+    $('teamPeople').textContent=people.length?'Сотрудники · '+people.length+
+      (task.closed||unavailable?'':'   /   В задании · '+people.filter(p=>p.online).length):'Пока никто не вошёл';
+    $('teamPeople').title='В задании — страница сотрудника выходила на связь за последние 30 секунд.';
+    if(person){
+      $('teamWho').textContent=person.name;
+      $('teamPresence').textContent=presence(person);
+      $('teamPresence').classList.toggle('is-online',person.online&&!unavailable);
+      $('teamHistoryInfo').textContent=[
+        person.joined?'Вход · '+date(person.joined):'Старые отметки по нику',
+        person.last?'Последнее действие · '+date(person.last):'Действий пока нет',
+        'Проверено · '+format(person.found+person.missing),
+        ...(person.revised?['Изменено позже · '+format(person.revised)]:[])
+      ].join('   /   ');
+      return;
+    }
+    const focused=roster.contains(document.activeElement)?document.activeElement.dataset.person:null;
+    const html=people.sort((a,b)=>Number(b.online)-Number(a.online)).map(p=>
+      '<button class="team-person" data-person="'+esc(p.id)+'" title="Открыть профиль '+esc(p.name)+'">'+
+      '<span class="person-name">'+esc(p.name)+'</span><span class="person-state'+(p.online&&!unavailable?' is-online':'')+'">'+esc(presence(p))+'</span>'+
+      '<span class="person-counts"><b>'+format(p.found)+'</b> найдено · <b>'+format(p.missing)+'</b> не найдено'+
+      (p.revised?' · <em>позже изменено '+format(p.revised)+'</em>':'')+'</span></button>').join('');
+    if(roster.innerHTML!==html){
+      const scroll=roster.scrollTop;
+      roster.innerHTML=html;roster.scrollTop=scroll;
+      if(focused)Array.from(roster.children).find(b=>b.dataset.person===focused)?.focus({preventScroll:true});
+    }
+  }
+  function choosePerson(id){
+    if(id&&!staff.people.has(id))return;
+    const before=selectedPerson;
+    selectedPerson=id;
+    filter='all';$('teamSearch').value='';$('teamTable').scrollTop=0;
+    render();
+    if(id)$('teamBack').focus({preventScroll:true});
+    else Array.from($('teamRoster').children).find(b=>b.dataset.person===before)?.focus({preventScroll:true});
+  }
+  function render(){
+    const person=staff.people.get(selectedPerson);
+    displayPeople();
+    const groups=teamGroups(items,marks,events,person);
+    const tabs=person?{...label,all:'Позиции',pending:'Без отметки'}:label;
+    const ratio=k=>100*groups[k].length/items.length;
+    $('teamMeter').innerHTML='<i style="width:'+ratio('found')+'%"></i><i style="width:'+ratio('missing')+'%"></i>';
+    $('teamTabs').innerHTML=Object.entries(tabs).map(([k,v])=>'<button data-section="'+k+'" aria-pressed="'+(k===filter)+'">'+v+' <b>'+format(groups[k].length)+'</b></button>').join('');
+    const q=normalize($('teamSearch').value);
+    const rows=groups[filter].map(({item:x,m})=>{
+      const later=m&&marks.get(m.pos)?.id!==m.id;
+      const state=staff.removed.has(m?.id)?'Снято':status(m);
+      return [x.serial,x.pallet,state+(later?'\nИзменено позже':''),m?.actual||'',x.model,x.store||'',
+        staff.authors.get(m?.id)?.name||m?.nick||'',m?date(m.at):'',m?.note||'',teamNeedsReview(x,m)?'Да':''];
+    });
+    output=q?rows.filter(row=>row.some(v=>normalize(v).includes(q))):rows;
+    const displayed=output.map(r=>[r[0],r[1],r[2],r[3],[r[6],r[7]].filter(Boolean).join('\n'),r[8],r[4],r[5]]);
+    table('teamTable',['Серийник','Палета','Статус','Факт','Ник / время','Комментарий','Оборудование','Магазин / ремонт'],displayed,
+      [()=>'tsn',v=>/^\d+$/.test(v)?'tplace':'tmiss',v=>v===label.found?'tfound':v===label.missing?'tmiss':'tmuted',()=>'tactual']);
+    $('teamExport').disabled=!output.length;
+    $('teamPrint').disabled=!groups.all.length;
+    const hint=filter==='events'?'Все действия по времени, включая исправления и снятые отметки.':
+      person?'По каждому номеру показано последнее действие сотрудника. Если его исправили, есть пометка «Изменено позже».':
+        'Нажмите на сотрудника, чтобы посмотреть его отметки и журнал. В «Сверить» собраны расхождения и комментарии.';
+    $('teamFoot').textContent='Показано '+format(output.length)+' из '+format(rows.length)+'. '+hint;
+  }
+  async function refresh(id,initial=true){
+    if(!id)return;
+    const g=initial?change('wait'):generation;
+    if(initial){
+      $('teamEmpty').textContent='Загружаем задание…';task=null;
+      $('teamSearch').value='';filter='all';$('teamTable').scrollTop=0;
+      marks=new Map();events=[];items=[];members=[];selectedPerson='';unavailable=false;
+    }
+    try{
+      let draw=initial,now=0,windowMs=30000;
+      const oldMembers=members;
+      do{
+        const r=await request('read',{id,after:items.length?(events.at(-1)?.id||0):undefined});
+        if(g!==generation)return;
+        task=r.task;
+        if(r.items)items=r.items;
+        members=r.members||[];
+        now=r.serverTime||Date.now();windowMs=r.presenceWindow||30000;
+        for(const m of r.updates){events.push(m);marks.set(m.pos,m);draw=true}
+        if(!r.more)break;
+      }while(true);
+      unavailable=false;
+      if(draw||members.length!==oldMembers.length){
+        staff=teamPeopleModel(members,events,now,windowMs,task.closed);
+        if(!staff.people.has(selectedPerson))selectedPerson='';
+      }else{
+        // Presence-only polls leave the rows, search and scroll position unchanged.
+        for(const m of members){
+          const p=staff.people.get(m.profile||'old:'+m.nick);
+          if(!p)continue;
+          p.seen=m.seen;p.departed=m.departed;
+          teamPresence(p,now,windowMs,task.closed);
+        }
+      }
+      setError('');$('teamView').hidden=false;$('teamEmpty').hidden=true;
+      $('teamUrl').value=task.url||'';
+      $('teamSync').textContent=task.closed?'Закрыто '+date(task.closed):'Обновлено в '+new Date().toLocaleTimeString('ru-RU')+' · каждые 5 с';
+      if(draw||members.length!==oldMembers.length)render();else displayPeople();
+    }catch(e){
+      if(g===generation){unavailable=true;if(task)displayPeople();setError(e.message);$('teamSync').textContent='Данные могут быть устаревшими.';$('teamEmpty').textContent='Обновите список заданий.'}
+    }finally{
+      if(g===generation&&task&&!task.closed)timer=setTimeout(()=>refresh(id,false),5000);
+    }
+  }
+  function fillPicker(tasks,preferred){
+    $('teamPick').innerHTML=tasks.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.title)+' · '+t.total+' шт. · '+date(t.created)+(t.closed?' · закрыто':'')+'</option>').join('');
+    if(tasks.some(x=>x.id===preferred))$('teamPick').value=preferred;
+  }
+  async function showList(preferred){
+    const g=change('wait');
+    $('teamEmpty').textContent='Загружаем задания…';
+    try{
+      const data=await request('list');
+      if(g!==generation)return;
+      fillPicker(data.tasks,preferred);
+      if(!data.tasks.length){$('teamEmpty').textContent='Заданий пока нет. Найдите серийные номера в программе и нажмите «Передать список».';return}
+
+      await refresh($('teamPick').value);
+    }catch(e){if(g===generation){setError(e.message);$('teamEmpty').textContent='Задания не загружены.'}}
+  }
+  $('teamStart').onsubmit=async e=>{
+    e.preventDefault();
+    const g=generation,title=$('teamName').value.trim();
+    if($('teamSubmit').disabled)return;
+    if(!title){setError('Введите название задания.');return}
+    $('teamSubmit').disabled=true;setError('');
+    try{
+      const sent=preview.map(x=>({...x,store:$('teamStores').checked?x.store:''}));
+      const created=await request('create',{title,items:sent});
+      if(g!==generation)return;
+      const view=change('view');
+      selectedPerson='';staff=teamPeopleModel([],[],0,0,false);unavailable=false;
+      task=created;items=sent;members=[];events=[];marks=new Map();filter='all';
+      $('teamSearch').value='';$('teamTable').scrollTop=0;
+      $('teamPick').innerHTML='<option value="'+esc(task.id)+'">'+esc(task.title)+' · '+task.total+' шт. · '+date(task.created)+'</option>';
+      $('teamPeople').textContent='';$('teamSync').textContent='Задание создано. Скопируйте ссылку для сотрудника.';
+      $('teamShare').hidden=false;$('teamClosed').hidden=true;$('teamUrl').value=task.url;
+      render();
+      timer=setTimeout(()=>refresh(created.id,false),5000);
+      // The confirmed link is usable even when loading earlier assignments fails.
+      request('list').then(({tasks})=>{
+        if(view===generation)fillPicker(tasks,created.id);
+      }).catch(()=>{});
+    }catch(err){if(g===generation){setError(err.message+' Если связь прервалась, проверьте список заданий перед повтором.');$('teamSubmit').disabled=false}}
+  };
+  async function finish(remove){
+    const id=task.id,g=generation;
+    if(!confirm((remove?'Удалить задание и все его отметки без возможности восстановления?':'Закрыть ссылку для всех сотрудников? Итоги останутся в «Проверках».')+'\n'+task.title))return;
+    clearTimeout(timer);
+    try{await request(remove?'delete':'close',{id});if(g===generation)await showList(remove?null:id)}
+    catch(e){if(g===generation){setError(e.message);if(!task.closed)timer=setTimeout(()=>refresh(id,false),5000)}}
+  }
+  $('teamCreate').onclick=$('teamNew').onclick=create;
+  $('teamOpen').onclick=$('teamCancel').onclick=$('teamReload').onclick=()=>showList($('teamPick').value);
+  $('teamPick').onchange=()=>refresh($('teamPick').value);
+  $('teamStores').onchange=showPreview;
+  $('teamStop').onclick=()=>finish(false);$('teamDelete').onclick=()=>finish(true);
+  $('teamCopy').onclick=async()=>{
+    try{await navigator.clipboard.writeText($('teamUrl').value);$('teamCopy').textContent='Скопировано';setTimeout(()=>$('teamCopy').textContent='Скопировать ссылку',1800)}
+    catch{$('teamUrl').select();setError('Ссылка выделена. Нажмите Ctrl+C для копирования.')}
+  };
+  $('teamRoster').onclick=e=>{
+    const button=e.target.closest('button[data-person]');
+    if(button)choosePerson(button.dataset.person);
+  };
+  $('teamBack').onclick=()=>choosePerson('');
+  $('teamSearch').oninput=()=>{$('teamTable').scrollTop=0;render()};
+  $('teamTabs').onclick=e=>{const b=e.target.closest('button');if(b){filter=b.dataset.section;$('teamTable').scrollTop=0;render()}};
+  function printSnapshot(filtered){
+    const person=staff.people.get(selectedPerson);
+    const q=$('teamSearch').value.trim();
+    const section=person&&filter==='pending'?'Без отметки':label[filter];
+    const parts=[task.title,person?.name];
+    if(filtered&&filter!=='all')parts.push(section);
+    if(filtered&&q)parts.push('Поиск «'+q+'»');
+    return teamPaperReport(parts.filter(Boolean).join(' · '),items,marks,person,
+      filtered?new Set(output.map(row=>row[0])):null);
+  }
+  const printBox=$('teamPaperDialog'),frame=$('teamPrintFrame'),scope=$('teamPaperScope');
+  let snapshots=null;
+  function showPaper(){
+    const report=snapshots[scope.value];
+    $('teamPrintNow').disabled=true;
+    frame.onload=()=>{
+      if(snapshots&&frame.contentDocument?.querySelector('tbody tr'))$('teamPrintNow').disabled=false;
+    };
+    frame.srcdoc=teamPrintHTML(report);
+    $('teamPaperInfo').textContent=(snapshots.stale?'Нет связи. Показаны последние полученные данные. ':'')+
+      'Галочка — найдено. Пустая клетка — не нашли или ещё не проверили. Каждый номер указан один раз.';
+  }
+  $('teamPrint').onclick=()=>{
+    const person=staff.people.get(selectedPerson);
+    snapshots={all:printSnapshot(false),stale:unavailable};
+    scope.replaceChildren(new Option((person?'Все позиции сотрудника':'Всё задание')+' · '+format(snapshots.all.rows.length),'all'));
+    if((filter!=='all'||$('teamSearch').value.trim())&&output.length){
+      snapshots.filtered=printSnapshot(true);
+      scope.add(new Option('По текущему фильтру · '+format(snapshots.filtered.rows.length),'filtered'));
+    }
+    scope.value='all';
+    printBox.showModal();
+    showPaper();
+  };
+  scope.onchange=showPaper;
+  $('teamPrintNow').onclick=()=>{frame.contentWindow.focus();frame.contentWindow.print()};
+  printBox.addEventListener('close',()=>{snapshots=null;frame.onload=null;frame.removeAttribute('srcdoc')});
+  $('teamExport').onclick=()=>{
+    const person=staff.people.get(selectedPerson);
+    const title=(task.title+(person?' — '+person.name:'')).replace(/[\\/:*?"<>|]/g,'_');
+    download(teamWorkbook([heads,...output],printSnapshot(true)),title+' — '+(person&&filter==='pending'?'Без отметки':label[filter])+'.xlsx');
+  };
+  dlg.addEventListener('close',()=>{generation++;clearTimeout(timer);$('teamUrl').value='';});
+})();

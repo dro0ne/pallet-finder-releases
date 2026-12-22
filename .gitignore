@@ -22,3 +22,6 @@ release-notes.txt
 *.sqlite3
 *.sqlite3-*
 *.db
+team-owner.dat
+team-site/
+*.xlsx

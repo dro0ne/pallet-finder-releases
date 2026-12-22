@@ -14,6 +14,7 @@ from google_server import APP_ID, HOST, PORT, Handler, ThreadingHTTPServer,watch
 from app_updater import CURRENT_VERSION,active_update,version
 import app_windows
 import state_store
+import team_check
 
 VERSION = CURRENT_VERSION
 FROZEN = bool(getattr(sys, 'frozen', False))
@@ -28,13 +29,17 @@ def app_directory():
     return Path(os.environ.get('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local') / 'PalletFinder'
 
 
-def prepare_html():
+def prepare_html(window_key=None):
     source = RESOURCES / SOURCE_NAME
     destination = app_directory() / SOURCE_NAME
     if source.resolve() == destination.resolve():
-        return source
+        if not window_key:
+            return source
+        destination = app_directory() / 'build' / 'preview' / SOURCE_NAME
     destination.parent.mkdir(parents=True, exist_ok=True)
     data = source.read_bytes()
+    if window_key:
+        data = data.replace(b'<!-- TEAM_WINDOW -->', ('<meta name="pf-window" content="'+window_key+'">').encode('ascii'), 1)
     if not destination.exists() or hashlib.sha256(destination.read_bytes()).digest() != hashlib.sha256(data).digest():
         temporary = destination.with_name(destination.name + f'.{os.getpid()}.tmp')
         temporary.write_bytes(data)
@@ -117,7 +122,7 @@ def main():
             time.sleep(.2)
     # The old EXE can exit while its Edge window stays open. Close that window first.
     app_windows.close()
-    html = prepare_html()
+    html = prepare_html(team_check.WINDOW if team_check.has_owner() else None)
     try:
         server = ThreadingHTTPServer((HOST, PORT), Handler)
     except OSError:

@@ -19,6 +19,7 @@ function app(bindEvents=false){
     else if(name==='app.js')code=code.slice(0,code.indexOf("$('scanForm').addEventListener"))+code.slice(code.indexOf('function switchTab('),code.indexOf("$('singleTab').onclick"));
     vm.runInContext(code,scope);
   }
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'..','team.js'),'utf8'),scope);
   const run=code=>vm.runInContext(code,scope);
   run(`base=parseBase({name:'Demo',sheet:'Base',rows:{1:{0:'Model',1:'SN'},2:{0:'Scanner',1:'DEMO-SN-001'},3:{0:'Keyboard',1:'DEMO-SN-002'},4:{0:'ПАЛЕТ 2 ⬆'},5:{0:'Scanner',1:'DEMO-SN-001'},6:{0:'ПАЛЕТ 8 ⬆'}}});
     setIncomingSource({name:'Stores',sheet:'Stores',entries:[{query:'DEMO-SN-001',sap:'11CT0001',note:'Store A'},{query:'DEMO-SN-001',sap:'13CT0001',note:'Store B'},{query:'DEMO-SN-002',sap:'X0URSM2M',note:'Repair'}]});runIncoming();`);
@@ -713,4 +714,107 @@ test('all 555 positions map to 536 paper rows, also after restoring the checked 
   assert.equal(links.length,555);
   assert.equal(new Set(links).size,536);
   assert.deepEqual(links.slice(-19),links.slice(0,19));
+});
+test('a team checklist respects the selected section and search, preserving potential pallets',()=>{
+  const {run,element}=app();
+  run("search(['DEMO-SN-001','DEMO-SN-002','DEMO-SN-001','MISSING'],true)");
+  assert.equal(run("teamSnapshot().length"),3);
+  assert.match(run("teamSnapshot().find(r=>r.serial==='DEMO-SN-001').pallet"),/2 \/ 8/);
+  assert.equal(run("teamSnapshot().some(r=>Object.hasOwn(r,'input')||Object.hasOwn(r,'owner'))"),false);
+  element('resultSearch').value='002';
+  run('renderTable()');
+  assert.equal(run("teamSnapshot().map(x=>x.serial).join()"),'DEMO-SN-002');
+  element('resultSearch').value='';
+  run("activeFilter='missing';renderTable()");
+  assert.equal(run("teamSnapshot().map(x=>x.serial).join()"),'MISSING');
+  run("activeFilter='duplicates';renderTable()");
+  assert.equal(run("teamSnapshot().map(x=>x.serial).join()"),'DEMO-SN-001');
+});
+test('a pending check differs from a missing item and a different actual pallet requires review',()=>{
+  const {run}=app();
+  assert.equal(run("teamNeedsReview({pallet:'7'})"),false);
+  assert.equal(run("teamNeedsReview({pallet:'7'},{status:'missing'})"),true);
+  assert.equal(run("teamNeedsReview({pallet:'7'},{status:'found',actual:'7'})"),false);
+  assert.equal(run("teamNeedsReview({pallet:'7'},{status:'found',actual:'15'})"),true);
+  assert.equal(run("teamNeedsReview({pallet:'7 / 15'},{status:'found',actual:'7'})"),true);
+  assert.equal(run("teamNeedsReview({pallet:'7'},{status:'pending',note:'проверить'})"),true);
+});
+test('team Excel exports literal strings with a filter and no executable formulas',async()=>{
+  const {run}=app();
+  const files=await workbookFiles(run("teamWorkbook([['SN','Note'],['00123','=1+2 & <x>']])"));
+  const xml=files['xl/worksheets/sheet1.xml'];
+  assert.match(xml,/A1:J2/);assert.match(xml,/00123/);
+  assert.match(xml,/=1\+2 &amp; &lt;x&gt;/);assert.doesNotMatch(xml,/<f>/);
+});
+test('separate employee profiles retain overwritten marks and count each serial once',()=>{
+  const {run}=app();
+  run(`const staffRows=[{profile:'abc',nick:'Demo',seen:98000},{profile:'xyz',nick:'Demo',seen:99000}];
+    const edits=[
+      {pos:0,profile:'abc',nick:'Demo',at:10,id:1,status:'found'},
+      {pos:0,profile:'abc',nick:'Demo',at:20,id:2,status:'found',note:'Comment'},
+      {pos:0,profile:'xyz',nick:'Demo',at:30,id:3,status:'missing'},
+      {pos:1,profile:'abc',nick:'Demo',at:40,id:4,status:'missing'},
+      {pos:1,profile:'abc',nick:'Demo',at:50,id:5,status:'pending'}
+    ];
+    const people=teamPeopleModel(staffRows,edits,100000,30000,false);
+    const one=people.people.get('abc'),two=people.people.get('xyz');
+    const data=[{pallet:'1'},{pallet:'2'}];
+    const lastMarks=new Map(edits.map(e=>[e.pos,e]));
+    const mine=teamGroups(data,lastMarks,edits,one);
+    const totals=teamGroups(data,lastMarks,edits,null);`);
+  assert.equal(run('one.name!==two.name'),true);
+  assert.equal(run('one.found+one.missing'),1);
+  assert.equal(run('one.revised'),1);
+  assert.equal(run('people.removed.has(5)'),true);
+  assert.equal(run('mine.all.length'),2);
+  assert.equal(run('mine.events.map(row=>row.m.id).join()'),'5,4,2,1');
+  assert.equal(run('mine.found[0].m.note'),'Comment');
+  assert.equal(run('totals.found.length'),0);
+  assert.equal(run('totals.missing[0].m.id'),3);
+  assert.equal(run('totals.pending.length'),1);
+});
+test('inactive, signed-out and closed profiles stay visible without an online indicator',()=>{
+  const {run}=app();
+  run(`const visitors=[{nick:'A',profile:'a',seen:90001},{nick:'B',profile:'b',seen:90000},{nick:'C',profile:'c',seen:119000,departed:119500}];`);
+  assert.equal(run("Array.from(teamPeopleModel(visitors,[],120000,30000,false).people.values()).filter(x=>x.online).map(x=>x.name).join()"),'A');
+  assert.equal(run("Array.from(teamPeopleModel(visitors,[],120000,30000,true).people.values()).filter(x=>x.online).length"),0);
+  assert.equal(run("teamPeopleModel(visitors,[],120000,30000,true).people.size"),3);
+});
+test('team paper marks only confirmed finds and keeps untouched or undone checks empty',async()=>{
+  const {run}=app();
+  run(`const stock=Array.from({length:5},(_,i)=>({serial:'00'+i,pallet:'8',model:'<A&B>',store:'Чижик'}));
+    const checks=new Map([[0,{status:'found',actual:'12'}],[1,{status:'missing'}],[2,{status:'pending'}]]);
+    const paper=teamPaperReport('Проверка',stock,checks);`);
+  assert.equal(run("paper.found+','+paper.missing+','+paper.pending"),'1,1,3');
+  assert.equal(run("paper.rows.map(r=>r.values[1]).join(',')"),'✓,,,,');
+  assert.match(run('paper.rows[0].values[2]'),/12.*\n.*8/);
+  const html=run('teamPrintHTML(paper)');
+  assert.ok(html.endsWith('</body></html>'));
+  const client=fs.readFileSync(path.join(__dirname,'..','team.js'),'utf8');
+  assert.doesNotMatch(client,/<\/(?:body|script)>/i,'The inline print template must not expose host closing tags to the launcher');
+  assert.match(html,/&lt;A&amp;B&gt;/);
+  assert.equal((html.match(/class="mark">✓/g)||[]).length,1);
+  assert.equal((html.match(/class="mark"><\/td>/g)||[]).length,4);
+  const files=await workbookFiles(run("teamWorkbook([['SN'],['000']],paper)"));
+  const xml=files['xl/worksheets/sheet2.xml'];
+  assert.match(xml,/paperSize="9" orientation="portrait" fitToWidth="1"/);
+  assert.match(xml,/<c r="B2"[^>]*><is><t[^>]*>✓<\/t>/);
+  assert.equal((xml.match(/<c r="B\d+" s="12"\/>/g)||[]).length,4);
+  assert.match(files['xl/workbook.xml'],/name="Для печати"/);
+  assert.match(files['xl/workbook.xml'],/Print_Titles" localSheetId="1"/);
+  assert.match(files['xl/workbook.xml'],/\$E\$6/);
+});
+
+test('team print keeps profile and task results separate and prints one row per selected serial',()=>{
+  const {run}=app();
+  run(`const stock=['001','002','003'].map(serial=>({serial,pallet:'7',store:'Магазин',model:'Сканер'}));
+    const finalMarks=new Map([[1,{id:5,status:'missing'}]]);
+    const person={latest:new Map([[1,{id:3,status:'found'}]])};
+    const byPerson=teamPaperReport('Иван',stock,finalMarks,person);
+    const byTask=teamPaperReport('Все',stock,finalMarks,null,new Set(['002','002']));`);
+  assert.equal(run('byPerson.rows.length'),1);
+  assert.equal(run('byPerson.rows[0].values[1]'),'✓');
+  assert.match(run('byPerson.rows[0].values[3]'),/Изменено позже/);
+  assert.equal(run('byTask.rows.length'),1);
+  assert.equal(run('byTask.rows[0].values[1]'),'');
 });

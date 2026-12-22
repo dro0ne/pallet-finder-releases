@@ -14,6 +14,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from google_rows import sheet_values, signature
 import app_updater
 import state_store
+import team_check
 
 HOST, PORT = '127.0.0.1', 8875
 APP_ID = 'pallet-finder-google-v2'
@@ -222,6 +223,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             self.json(403, {'error': 'Недопустимый источник запроса.'})
+            return
+        if self.path=='/api/team':
+            team_check.handle(self)
             return
         if self.path=='/api/history/clear':
             try:

@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<meta name="app-version" content="2.2.14">
+<meta name="app-version" content="2.2.15">
 <title>Поиск палет · Склад</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%23122030'/%3E%3Cpath d='M10 15l14-7 14 7v17l-14 8-14-8zM10 15l14 8 14-8M24 23v17' fill='none' stroke='%237ce0b8' stroke-width='3'/%3E%3C/svg%3E">
+<!-- TEAM_WINDOW -->
 <style>:root{color-scheme:dark;--bg:#0a111b;--panel:#111d2b;--panel2:#142232;--field:#0b1521;--ink:#eef3fa;--muted:#97a9be;--border:#263548;--accent:#7ce0b8;--accent-ink:#082b20;--blue:#8ebeff;--warn:#ffd28a;--red:#ff9ba5;--shadow:0 12px 35px #00000014}
 :root[data-theme=light]{color-scheme:light;--bg:#f1f5f9;--panel:#ffffff;--panel2:#f6f8fc;--field:#ffffff;--ink:#172a3d;--muted:#586d83;--border:#d6e0e9;--accent:#147853;--accent-ink:#ffffff;--blue:#2263ad;--warn:#926000;--red:#b72f46;--shadow:0 10px 24px #24364d08}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Segoe UI',Arial,sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.42;cursor:default}button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}[hidden]{display:none!important}svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}.svg-library{display:none}.topbar{height:88px;padding:0 42px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);background:var(--panel)}.brand{display:flex;align-items:center;gap:12px}.brand-icon{width:44px;height:44px;background:var(--accent);color:var(--accent-ink);border-radius:12px;display:grid;place-items:center}.brand-icon svg{width:28px;height:28px}.brand strong{display:block;font-size:19px;letter-spacing:-.3px}.brand span{display:block;font-size:14px;color:var(--muted)}.header-right{display:flex;align-items:center;gap:12px}.offline{font-size:14px;color:var(--muted);margin-right:12px;display:flex;gap:8px;align-items:center}.offline span{width:7px;height:7px;background:var(--accent);border-radius:50%}.icon-btn{width:38px;height:38px;display:grid;place-items:center;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:9px;font-size:20px}.icon-btn:hover{color:var(--ink);background:var(--panel2)}main{max-width:1396px;padding:38px 42px 0;margin:auto}.page-heading{display:flex;gap:20px;align-items:center;justify-content:space-between;margin-bottom:26px}.eyebrow{font-size:12px;letter-spacing:1.8px;font-weight:650;color:var(--muted)}h1{font-size:30px;font-weight:650;letter-spacing:-1px;margin:6px 0 8px;line-height:1.3}h1 span{color:var(--muted);font-weight:400}.page-heading p{margin:0;color:var(--muted)}.button,.primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:11px 17px;border-radius:9px;font-size:14px;font-weight:600;white-space:nowrap;min-height:43px}.button{background:var(--panel2);border:1px solid var(--border);color:var(--ink)}.button:hover:not(:disabled){border-color:var(--muted)}.primary{background:var(--accent);color:var(--accent-ink);border:1px solid var(--accent)}.primary:hover:not(:disabled){filter:brightness(1.09)}.base-bar{display:flex;align-items:center;gap:13px;border:1px solid var(--border);border-radius:12px;padding:15px 20px;margin-bottom:22px;background:var(--panel)}.file-icon{width:35px;height:40px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent);border-radius:6px;display:grid;place-items:center;font-size:18px;font-weight:700;background:color-mix(in srgb,var(--accent) 6%,transparent)}.base-info{min-width:0;flex:1}.base-info b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.base-info>span{display:block;color:var(--muted);font-size:13px;margin-top:2px}.base-meta{padding-right:18px;border-right:1px solid var(--border);text-align:right}.base-meta b,.base-meta span{display:block;font-size:13px}.base-meta span{color:var(--muted)}.text-btn{border:0;background:transparent;color:var(--muted);padding:8px;font-size:14px}.text-btn:hover:not(:disabled){color:var(--accent)}.workspace{display:grid;grid-template-columns:420px 1fr;gap:22px}.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}.tabs{display:flex;border-bottom:1px solid var(--border);padding:0 22px;gap:22px}.tab{background:transparent;border:0;color:var(--muted);padding:18px 0 15px;display:flex;gap:8px;align-items:center;font-size:14px;border-bottom:2px solid transparent;position:relative;bottom:-1px}.tab.active{color:var(--accent);border-color:var(--accent)}.tab svg{width:18px;height:18px}.panel-inner{padding:27px 26px}.accent{color:var(--accent)}h2{font-size:21px;line-height:1.35;letter-spacing:-.4px;margin:7px 0 9px}.panel-inner p{color:var(--muted);font-size:14px;margin:0 0 23px}.panel-inner label,dialog label{font-size:14px;font-weight:600;display:block;margin:0 0 8px}input,textarea,select{background:var(--field);color:var(--ink);border:1px solid var(--border);border-radius:8px;width:100%;padding:12px 13px;outline:none}input::placeholder,textarea::placeholder{color:var(--muted);opacity:.7}input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent)}.scan-field{position:relative;margin-bottom:12px}.scan-field svg{position:absolute;top:17px;left:15px;color:var(--muted)}.scan-field input{padding:15px 12px 15px 45px;font-family:Consolas,monospace;font-size:17px;min-width:0}.wide{width:100%;min-height:48px}kbd{font:12px 'Segoe UI',sans-serif;padding:1px 5px;border:1px solid currentColor;border-radius:4px;opacity:.65;margin-left:auto}.input-note{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:23px}.input-note svg{width:16px;height:16px;color:var(--accent)}textarea{resize:vertical;min-height:120px;font-family:Consolas,monospace;font-size:15px}.batch-toolbar{display:flex;align-items:center;justify-content:space-between;margin:9px 0 17px;gap:8px}.batch-toolbar .button{padding:8px 10px;font-size:13px}.batch-toolbar span{font-size:12px;color:var(--muted)}.panel-inner .small{font-size:12px;margin:12px 0 0}.result-panel{min-height:377px;display:flex;flex-direction:column;background:radial-gradient(ellipse at 60% 5%,color-mix(in srgb,var(--accent) 4%,transparent),transparent 80%),var(--panel)}.result-empty{text-align:center;padding:35px 20px;margin:auto}.target-icon{width:66px;height:66px;display:grid;place-items:center;border:1px solid var(--border);background:var(--panel2);border-radius:18px;margin:0 auto 24px;color:var(--muted)}.target-icon svg{width:34px;height:34px}.result-empty h2{font-weight:500;font-size:23px;margin-top:7px}.result-empty p{font-size:14px;color:var(--muted);margin:10px 0 24px}.keycap{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--border);border-radius:7px;font-size:12px;color:var(--muted)}.keycap svg{width:16px;height:16px}.result-content{padding:27px 32px;width:100%}.result-top{display:flex;justify-content:space-between;align-items:center}.status{border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);border-radius:5px;padding:3px 8px;font-size:12px;color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);white-space:nowrap;display:inline-block}.status.review{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 25%,transparent);background:color-mix(in srgb,var(--warn) 6%,transparent)}.status.missing{color:var(--red);border-color:color-mix(in srgb,var(--red) 25%,transparent);background:color-mix(in srgb,var(--red) 6%,transparent)}.result-serial{font:15px Consolas,monospace;color:var(--muted);margin-top:22px;overflow-wrap:anywhere}.pallet-number{font-size:60px;font-weight:600;line-height:1.15;letter-spacing:-2px;color:var(--accent);margin:4px 0 10px}.result-content h3{margin:0;font-size:18px;font-weight:500}.result-details{display:flex;gap:28px;margin-top:23px;border-top:1px solid var(--border);padding-top:17px}.result-details span{display:block;font-size:12px;color:var(--muted)}.result-details b{font-size:14px;font-weight:500}.result-message{margin:18px 0 0;font-size:14px;color:var(--muted)}.result-not-found{font-size:32px;letter-spacing:-1px;color:var(--red);margin:25px 0 12px}.match-list{display:grid;gap:10px;margin-top:16px;max-height:225px;overflow:auto}.match-item{padding:12px;border:1px solid var(--border);border-radius:8px;font-size:14px;display:flex;gap:15px;align-items:center}.match-item strong{color:var(--accent);font-size:19px;white-space:nowrap}.match-item small{display:block;color:var(--muted)}.history{margin-top:24px}.section-heading{display:flex;justify-content:space-between;align-items:center;padding:23px 26px 19px;gap:15px}.section-heading h2{font-size:19px;margin:0;display:flex;align-items:center;gap:10px}.count{font-size:12px;color:var(--muted);background:var(--panel2);padding:2px 8px;border:1px solid var(--border);border-radius:6px;letter-spacing:0}.section-heading p{font-size:13px;color:var(--muted);margin:4px 0 0}.actions{display:flex;align-items:center;gap:10px}.results-toolbar{display:flex;justify-content:space-between;align-items:center;padding:0 26px 18px;gap:16px}.filters{display:flex;gap:3px;flex-wrap:wrap;flex:1 1 auto}
@@ -189,6 +190,88 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 #verificationResult td{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:600px){.verify-tools{align-items:flex-start;flex-direction:column}}
 </style>
+<style>#teamDialog{width:min(1230px,96vw);max-width:96vw;max-height:94vh;overflow:auto;padding:0}
+#teamDialog [hidden]{display:none!important}
+#teamDialog .dialog-head{position:sticky;top:0;background:var(--panel);z-index:3}
+#teamOpen,#teamCreate{color:var(--accent)}
+.teams{padding:20px 24px;font-size:15px;line-height:1.45}
+.teams p{color:var(--muted);margin:14px 0}
+.teams button{min-height:40px;white-space:nowrap;font-size:14px}
+.teams input:not([type=checkbox]),.teams select{background:var(--field);color:var(--ink);border:1px solid var(--border);border-radius:9px;padding:10px 12px;font:inherit;width:100%;height:43px;min-width:0}
+.teams select{padding-right:36px;appearance:none;background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Cpath fill='none' stroke='%2389a2c2' stroke-width='2' d='m3 6 6 6 6-6'/%3E%3C/svg%3E") right 12px center no-repeat}
+.team-tools,.team-meta,#teamTabs,.team-check{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.team-tools>:is(input,select){flex:1 1 270px}
+#teamTools{margin-bottom:16px}
+#teamName{margin-top:7px}
+#teamUrl{color:var(--blue)}
+#teamClosed,.team-meta{justify-content:space-between}
+#teamStop,#teamDelete,#teamError{color:var(--red)}
+#teamError{margin-bottom:12px;border:1px solid var(--border);border-radius:10px;padding:12px}
+.team-meta{margin-top:14px;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.team-check{margin:14px 0;font-size:15px;cursor:pointer}
+.team-check input{accent-color:var(--accent);height:18px;width:18px;margin:0}
+.team-empty{padding:38px 12px;text-align:center;color:var(--muted)}
+#teamMeter{height:6px;display:flex;background:var(--border);overflow:hidden;border-radius:4px;margin-top:12px}
+#teamMeter i{background:var(--accent)}#teamMeter i+i{background:var(--warn)}
+#teamTabs{margin:16px 0;gap:6px}
+#teamTabs button{color:var(--muted);border:1px solid transparent;padding:8px 12px;border-radius:9px;background:var(--panel2)}
+#teamTabs b{color:var(--ink);margin-left:6px}
+#teamTabs button[aria-pressed=true]{border-color:var(--blue);color:var(--blue)}
+#teamTabs button[data-section=found] b{color:var(--accent)}
+#teamTabs button[data-section=missing] b{color:var(--warn)}
+.team-scroll{margin-top:14px;max-height:clamp(210px,calc(92vh - 425px),620px);border:1px solid var(--border);border-radius:10px;overflow:auto;overscroll-behavior:contain}
+.teams table{width:100%;min-width:0;table-layout:auto;border-collapse:separate;border-spacing:0;text-align:left}
+.teams th,.teams td{width:auto;min-width:100px;max-width:340px;padding:11px 12px;white-space:pre-line;overflow-wrap:anywhere;border-bottom:1px solid var(--border);font-size:14px;vertical-align:top;background:var(--panel);color:var(--ink);font-weight:400;text-transform:none;letter-spacing:normal}
+.teams th{background:var(--panel2);color:var(--muted);position:sticky;top:0;z-index:1;white-space:nowrap;font-weight:600}
+.teams th:first-child,.teams td:first-child{position:sticky;left:0;min-width:158px;max-width:210px}
+.teams th:first-child{z-index:2}
+.teams td.tsn{color:var(--blue);font:600 14px/1.5 Consolas,monospace}
+.teams td.tplace,.teams td.tfound{color:var(--accent);font-weight:600}
+.teams td.tmiss{color:var(--warn);font-weight:600}
+.teams td.tactual{color:var(--blue)}
+.teams td.tmuted,.team-foot{color:var(--muted)}
+.teams td:nth-child(3){min-width:130px}
+#teamTable table{table-layout:fixed;min-width:1010px}
+#teamTable th,#teamTable td{min-width:0;white-space:pre-line;padding:11px 9px}
+#teamTable tr>:nth-child(1){width:14%}
+#teamTable tr>:nth-child(2){width:9%}
+#teamTable tr>:nth-child(3){width:12%}
+#teamTable tr>:nth-child(4){width:7%}
+#teamTable tr>:nth-child(5){width:12%}
+#teamTable tr>:nth-child(6){width:15%}
+#teamTable tr>:nth-child(7){width:16%}
+#teamTable tr>:nth-child(8){width:15%}
+#teamOpen[hidden],#teamCreate[hidden]{display:none}
+#teamPreview{max-height:39vh}
+#teamPrint{color:var(--blue)}
+#teamPaperDialog{width:min(870px,96vw);max-width:96vw;max-height:95vh;padding:0;overflow:auto}
+#teamPaperDialog .team-paper-tools{padding:14px 22px 10px}
+#teamPaperInfo{font-size:14px;line-height:1.45;margin:10px 0 0}
+#teamPrintFrame{display:block;width:100%;height:clamp(240px,calc(92vh - 196px),1000px);border:0;background:#fff}
+#teamPrintNow{height:43px;min-width:160px}
+#teamPeople{font-weight:550;color:var(--ink);font-variant-numeric:tabular-nums}
+#teamRoster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:8px;max-height:172px;overflow:auto;overscroll-behavior:contain;padding:2px;margin:9px -2px 0}
+#teamRoster .team-person{background:var(--panel2);border:1px solid var(--border);display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:4px 10px;min-height:75px;border-radius:10px;padding:10px 13px;text-align:left;white-space:normal;min-width:0;cursor:pointer}
+#teamRoster .team-person:hover,#teamRoster .team-person:focus-visible{border-color:var(--blue);background:var(--field)}
+.person-name{font-weight:650;font-size:16px;overflow-wrap:anywhere;color:var(--blue)}
+.person-counts,.person-state,#teamHistoryInfo,#teamPresence{color:var(--muted);font-size:14px;font-weight:450;line-height:1.45}
+.person-state{font-size:14px}
+.person-state:not(.is-online){grid-column:1/-1}
+.person-state.is-online,#teamPresence.is-online{color:var(--accent);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.person-state.is-online::before,#teamPresence.is-online::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.person-counts{grid-column:1/-1}
+.person-counts b{color:var(--accent)}
+.person-counts b+b,.person-counts em{color:var(--warn);font-style:normal}
+#teamProfile{background:var(--panel2);border:1px solid var(--border);border-radius:11px;padding:12px 14px;margin-top:12px}
+#teamWho{color:var(--blue);font-size:18px;overflow-wrap:anywhere}
+#teamPresence{margin-left:auto}
+#teamHistoryInfo{margin-top:8px;white-space:pre-wrap}
+#teamTable{max-height:clamp(224px,calc(92vh - 494px),600px)}
+@media(max-height:820px){#teamRoster{max-height:112px}.teams{padding-block:14px}#teamTabs{margin-block:10px}}
+#teamFoot{font-size:14px;margin-bottom:0}
+@media(max-width:1120px){.section-heading,.section-heading .actions,.header-right{flex-wrap:wrap}}
+@media(max-width:760px){.teams{padding:12px}.team-tools{gap:7px}.teams button{padding-inline:10px}.header-right{justify-content:flex-end}.teams th:first-child,.teams td:first-child{min-width:120px;max-width:155px}}
+</style>
 </head>
 <body>
 <svg class="svg-library" aria-hidden="true"><defs>
@@ -202,7 +285,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 </defs></svg>
 <header class="topbar">
   <div class="brand"><div class="brand-icon"><svg><use href="#box"/></svg></div><div><strong>Поиск палет</strong><span>Складское хранение</span></div></div>
-  <div class="header-right"><span class="offline" id="connectionBadge"><span></span><b>Локальная база</b></span><button id="workspaceHistoryBtn" class="button history-open" disabled>История</button><button id="appUpdateBtn" class="button update-btn" aria-label="Обновление приложения" title="Обновление приложения"><svg><use href="#download"/></svg><span>Обновление</span></button><button id="theme" class="icon-btn" aria-label="Переключить тему" title="Переключить тему"><svg><use href="#sun"/></svg></button><button id="helpBtn" class="icon-btn" aria-label="Инструкция" title="Инструкция">?</button></div>
+  <div class="header-right"><span class="offline" id="connectionBadge"><span></span><b>Локальная база</b></span><button id="teamOpen" hidden class="button" title="Открыть задания сотрудников">Проверки</button><button id="workspaceHistoryBtn" class="button history-open" disabled>История</button><button id="appUpdateBtn" class="button update-btn" aria-label="Обновление приложения" title="Обновление приложения"><svg><use href="#download"/></svg><span>Обновление</span></button><button id="theme" class="icon-btn" aria-label="Переключить тему" title="Переключить тему"><svg><use href="#sun"/></svg></button><button id="helpBtn" class="icon-btn" aria-label="Инструкция" title="Инструкция">?</button></div>
 </header>
 <main>
   <div class="page-heading"><div><div class="eyebrow">СКЛАД И МАГАЗИНЫ · 2.2</div><h1>Сверка серийников <span>и магазинов</span></h1><p>Загрузите базу палет, затем список товаров с SAP и примечаниями.</p></div><div class="actions"><button id="baseDuplicates" class="button" aria-haspopup="dialog" disabled>Дубли в базе</button><button id="clearFilesBtn" class="button" disabled>Очистить всё</button></div></div>
@@ -223,7 +306,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
     <section id="resultCard" class="result-panel card" aria-live="polite"><div class="result-empty"><div class="target-icon"><svg><use href="#box"/></svg></div><div class="eyebrow">МЕСТО ТОВАРА</div><h2>Здесь появится палета</h2><p>В результате будут номер палеты, товар,<br>сотрудник и ячейка исходной таблицы.</p><div class="keycap"><svg><use href="#scan"/></svg>Сканируйте и нажмите Enter</div></div></section>
   </section>
   <section class="history card">
-    <div class="section-heading"><div><h2>Результаты поиска <span id="historyCount" class="count">0</span></h2><p id="resultScope">Каждый серийник с его местом хранения</p><button id="showAllResults" class="text-btn" hidden>Весь журнал</button></div><div class="actions"><button id="clearBtn" class="text-btn" disabled>Очистить</button><button id="exportBtn" class="button" title="Скачать результаты и лист «Для печати» на А4" disabled><svg><use href="#download"/></svg>Скачать Excel</button></div></div>
+    <div class="section-heading"><div><h2>Результаты поиска <span id="historyCount" class="count">0</span></h2><p id="resultScope">Каждый серийник с его местом хранения</p><button id="showAllResults" class="text-btn" hidden>Весь журнал</button></div><div class="actions"><button id="clearBtn" class="text-btn" disabled>Очистить</button><button id="teamCreate" hidden class="button" disabled>Передать список</button><button id="exportBtn" class="button" title="Скачать результаты и лист «Для печати» на А4" disabled><svg><use href="#download"/></svg>Скачать Excel</button></div></div>
     <details id="countReport" hidden>
       <summary><strong id="printTotal"></strong><span id="coverage"></span><span id="issueTotal"></span><span class="count-link">Как посчитано</span></summary>
       <div class="verify-tools">
@@ -256,6 +339,62 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
   </div>
 </dialog>
 <input type="file" id="baseFile" accept=".xlsx" hidden><input type="file" id="serialFile" accept=".xlsx,.csv,.txt,.tsv" hidden>
+<dialog id="teamDialog" aria-labelledby="teamHeading">
+  <div class="dialog-head"><h2 id="teamHeading">Проверки сотрудников</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div>
+  <div class="teams">
+    <div class="team-tools" id="teamTools">
+      <select id="teamPick" aria-label="Выбрать задание"></select>
+      <button class="button" id="teamReload">Обновить</button>
+      <button class="button" id="teamNew">Новое задание</button>
+    </div>
+    <div id="teamError" role="alert" hidden></div>
+    <div id="teamEmpty" class="team-empty" hidden></div>
+    <form id="teamStart" hidden>
+      <label>Название задания<input id="teamName" maxlength="80" required autocomplete="off"></label>
+      <p id="teamScope"></p>
+      <label class="team-check"><input id="teamStores" type="checkbox"> Показать сотруднику магазины с подсветкой, коды и примечания</label>
+      <div id="teamPreview" class="team-scroll"></div>
+      <p>На сервер попадут только название и строки из предпросмотра. Любой, кому вы передадите ссылку, сможет ввести ник и ставить отметки. Ник вводится без пароля.</p>
+      <div class="team-tools"><button type="submit" class="primary" id="teamSubmit">Создать ссылку</button><button type="button" class="button" id="teamCancel">К заданиям</button></div>
+    </form>
+    <section id="teamView" hidden>
+      <div id="teamShare" class="team-tools">
+        <input id="teamUrl" aria-label="Ссылка сотрудника" readonly>
+        <button id="teamCopy" class="primary">Скопировать ссылку</button>
+        <button id="teamStop" class="button">Закрыть доступ</button>
+      </div>
+      <div id="teamClosed" class="team-tools" hidden>Доступ закрыт. Итоги сохранены.<button class="text-btn" id="teamDelete">Удалить задание</button></div>
+      <div class="team-meta"><span id="teamSync" role="status"></span><span id="teamPeople"></span></div>
+      <section id="teamStaff" hidden aria-label="Сотрудники задания">
+        <div id="teamRoster" role="group" aria-label="Открыть профиль сотрудника"></div>
+        <div id="teamProfile" hidden>
+          <div class="team-tools">
+            <button type="button" class="button" id="teamBack">Все сотрудники</button>
+            <strong id="teamWho"></strong><span id="teamPresence"></span>
+          </div>
+          <div id="teamHistoryInfo"></div>
+        </div>
+      </section>
+      <div id="teamMeter"></div><div id="teamTabs"></div>
+      <div class="team-tools"><input id="teamSearch" type="search" autocomplete="off" placeholder="Поиск по серийнику, палете, магазину или нику" aria-label="Поиск по заданию">
+        <button id="teamPrint" class="button" type="button" title="Открыть лист А4 с отметками о находках"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11h1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Печать / PDF</button>
+        <button id="teamExport" class="button"><svg><use href="#download"/></svg>Excel по фильтру</button></div>
+      <div id="teamTable" class="team-scroll"></div>
+      <p class="team-foot" id="teamFoot"></p>
+    </section>
+  </div>
+</dialog>
+<dialog id="teamPaperDialog" aria-labelledby="teamPaperHeading">
+  <div class="dialog-head"><h2 id="teamPaperHeading">Для печати · А4</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div>
+  <div class="teams team-paper-tools">
+    <div class="team-tools">
+      <select id="teamPaperScope" aria-label="Какие строки напечатать"></select>
+      <button id="teamPrintNow" class="primary" type="button" disabled>Печать / PDF</button>
+    </div>
+    <p id="teamPaperInfo"></p>
+  </div>
+  <iframe id="teamPrintFrame" title="Предпросмотр листа для печати" sandbox="allow-modals allow-same-origin"></iframe>
+</dialog>
 <dialog id="historyDialog"><div class="dialog-head"><h2>История и восстановление</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><p class="google-hint">База палет, список магазинов, результаты и введённые номера сохраняются автоматически на этом компьютере. Можно восстановить одно из сохранений — до 40 последних. Очистка истории удаляет старые сохранения, текущая работа остаётся.</p><div class="history-actions"><button id="saveWorkspaceNow" class="primary">Сохранить сейчас</button><button id="exportWorkspace" class="button">Скачать копию</button><button id="importWorkspace" class="button">Открыть копию</button><button id="clearWorkspaceHistory" class="button">Очистить историю</button></div><p id="historyStatus" class="google-hint" role="status"></p><div id="historyList"></div><input id="workspaceBackupFile" type="file" accept=".json,application/json" hidden></div><div class="dialog-foot"><button id="refreshWorkspaceHistory" class="button">Обновить историю</button><button class="button" data-close>Закрыть</button></div></dialog>
 <dialog id="importDialog"><div class="dialog-head"><h2 id="importTitle">Загрузка файла</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><label for="sheetSelect">Лист</label><select id="sheetSelect"></select><div id="columnWrap" hidden><div class="column-grid"><label>SN / серийный номер<select id="columnSelect"></select></label><label>Название товара<select id="nameColumnSelect"></select></label><label>Где числится/статус (SAP / МВЗ)<select id="sapColumnSelect"></select></label><label>Комментарий<select id="noteColumnSelect"></select></label><label>Сеть, если есть отдельный столбец<select id="networkColumnSelect"></select></label></div><label class="checkbox"><input id="skipHeader" type="checkbox" checked>В таблице есть строка заголовков</label><details class="field-titles"><summary>Изменить названия полей в результатах и Excel</summary><p>Выберите подсказку или впишите своё название. Столбцы исходного файла выбираются выше.</p><div class="column-grid"><label>Серийный номер<input id="title_serial" list="suggest_serial" maxlength="100"><datalist id="suggest_serial"><option value="Серийный номер"></option><option value="SN"></option><option value="СН"></option></datalist></label><label>Наименование<input id="title_name" list="suggest_name" maxlength="100"><datalist id="suggest_name"><option value="Наименование"></option><option value="Название"></option><option value="Товар / модель"></option></datalist></label><label>Где числится/статус<input id="title_sap" list="suggest_sap" maxlength="100"><datalist id="suggest_sap"><option value="Где числится/статус"></option><option value="SAP магазина"></option><option value="Статус"></option></datalist></label><label>Сеть / направление<input id="title_network" list="suggest_network" maxlength="100"><datalist id="suggest_network"><option value="Сеть / направление"></option><option value="Сеть"></option><option value="Магазин"></option></datalist></label><label>Комментарий<input id="title_note" list="suggest_note" maxlength="100"><datalist id="suggest_note"><option value="Комментарий"></option><option value="Примечание"></option><option value="Магазин из комментария"></option></datalist></label></div></details></div><div id="importPreview" class="import-preview"></div><p id="importError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button class="button" data-close>Отмена</button><button id="confirmImport" class="primary">Загрузить</button></div></dialog>
 <dialog id="incomingGoogleDialog"><div class="dialog-head"><h2>Список магазинов из Google</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><form id="incomingGoogleForm"><label for="incomingGoogleLink">Ссылка на таблицу для сверки</label><input id="incomingGoogleLink" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" required><p class="google-hint">Нужен доступ «Все, у кого есть ссылка → Читатель». Дальше выберите лист и столбцы SN, SAP, названия и комментария.</p><label class="checkbox"><input id="incomingGoogleAuto" type="checkbox" checked>Обновлять список раз в минуту</label><p id="incomingGoogleError" class="error-text" role="alert"></p><button id="loadIncomingGoogle" class="primary" type="submit">Загрузить листы</button></form></div></dialog>
@@ -272,7 +411,7 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
 <dialog id="sourceDialog"><div class="dialog-head"><h2>Проверка базы</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body" id="sourceDetails"></div><div class="dialog-foot"><button id="restoreBtn" class="button">Вернуть исходную базу</button><button class="primary" data-close>Понятно</button></div></dialog>
 <dialog id="googleDialog"><div class="dialog-head"><h2>Подключить Google Таблицу</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><form id="googleLinkForm"><label for="googleLink">Ссылка на таблицу</label><input id="googleLink" type="url" autocomplete="off" placeholder="https://docs.google.com/spreadsheets/d/…"><p class="google-hint">В Google Таблице откройте «Настройки доступа» и проверьте доступ «Все, у кого есть ссылка → Читатель». Приложение только читает данные.</p><button class="button" id="loadGoogle" type="submit">Загрузить листы</button></form><div id="googleSheetWrap" hidden><label for="googleSheet">Лист с палетами</label><select id="googleSheet"></select><div id="googlePreview" class="import-preview"></div><label class="checkbox google-auto"><input id="googleAuto" type="checkbox" checked>Проверять изменения каждую минуту, пока приложение открыто</label><p class="google-hint">При подключении новой таблицы журнал поиска очистится. При обновлении этой базы результаты пересчитываются автоматически.</p></div><p id="googleError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button class="button" data-close>Отмена</button><button id="connectGoogle" class="primary" disabled>Подключить</button></div></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
-<dialog id="updateDialog"><div class="dialog-head"><h2>Обновление приложения</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><div class="source-stat">Установленная версия: <b id="updateCurrent">2.2.14</b></div><div class="source-stat">Последний релиз: <b id="updateLatest">—</b></div><p id="updateDescription" class="google-hint"></p><div id="appProgress" class="transfer" hidden><div class="transfer-caption"><span id="appProgressLabel" role="status"></span><strong id="appProgressValue"></strong></div><progress id="appProgressBar" max="100" aria-labelledby="appProgressLabel"></progress></div><label class="checkbox"><input id="autoUpdateCheck" type="checkbox" checked>Автоматически проверять новые версии</label><p class="google-hint">Проверка выполняется при запуске и затем раз в час, пока приложение открыто. Установка запускается кнопкой ниже.</p><p id="updateError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button id="checkUpdate" class="button">Проверить</button><button id="installUpdate" class="primary" hidden>Обновить и перезапустить</button></div></dialog>
+<dialog id="updateDialog"><div class="dialog-head"><h2>Обновление приложения</h2><button class="icon-btn" data-close aria-label="Закрыть">×</button></div><div class="dialog-body"><div class="source-stat">Установленная версия: <b id="updateCurrent">2.2.15</b></div><div class="source-stat">Последний релиз: <b id="updateLatest">—</b></div><p id="updateDescription" class="google-hint"></p><div id="appProgress" class="transfer" hidden><div class="transfer-caption"><span id="appProgressLabel" role="status"></span><strong id="appProgressValue"></strong></div><progress id="appProgressBar" max="100" aria-labelledby="appProgressLabel"></progress></div><label class="checkbox"><input id="autoUpdateCheck" type="checkbox" checked>Автоматически проверять новые версии</label><p class="google-hint">Проверка выполняется при запуске и затем раз в час, пока приложение открыто. Установка запускается кнопкой ниже.</p><p id="updateError" class="error-text" role="alert"></p></div><div class="dialog-foot"><button id="checkUpdate" class="button">Проверить</button><button id="installUpdate" class="primary" hidden>Обновить и перезапустить</button></div></dialog>
 <script>const SEED = {"name": "База не подключена", "sheet": "Скан товаров для опалечивания", "rows": {}, "empty": true};</script>
 <script>/* Minimal OOXML reader. Everything stays on this computer; no external libraries. */
 const Excel = (() => {
@@ -1241,6 +1380,7 @@ function renderTable() {
     rows=filtered.length===selected.length?ordered:orderedRows(filtered);
     tableSerials=filtered.length;
   }
+  $('teamCreate').disabled=!rows.length;
   tableRows=rows;tableLoaded=0;page=0;
   $('resultsBody').innerHTML='';document.querySelector('.table-wrap').scrollTop=0;appendTableRows(PAGE_SIZE);
   $('historyEmpty').hidden=rows.length>0;
@@ -1718,13 +1858,18 @@ function summarySheet(summary,xml) {
 </worksheet>`;
 }
 
-function paperSheet(rows,xml) {
+function workbookStyles() {
+  return '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF145B9E"/><name val="Calibri"/></font><font><sz val="16"/><name val="Segoe UI Symbol"/></font></fonts><fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD6F0DF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFDAD6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E8FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9DDF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE5E5E5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF888888"/></left><right style="thin"><color rgb="FF888888"/></right><top style="thin"><color rgb="FF888888"/></top><bottom style="thin"><color rgb="FF888888"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="7" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="8" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
+
+function paperSheet(rows,xml,report=null) {
   const widths=[21,5,13,35,25];
   const columns=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
   const header={values:['Серийный номер','✓','Палета','Оборудование','Магазин / ремонт']};
   const body=[header,...rows].map(({values,warning},i)=>{
     const cells=values.map((v,c)=>{
-      const style=!i?7:c===2?(warning?10:9):8;
+      const style=!i?7:c===2?(warning?10:9):report&&c===1?12:8;
+      if(report&&i&&c===1&&!v)return '<c r="B'+(i+1)+'" s="12"/>';
       return `<c r="${columnName(c)}${i+1}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
     }).join('');
     return `<row r="${i+1}" ht="${i?paperHeight(values,widths):26}" customHeight="1">${cells}</row>`;
@@ -1735,9 +1880,9 @@ function paperSheet(rows,xml) {
 <sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
 <cols>${columns}</cols><sheetData>${body}</sheetData>
 <printOptions horizontalCentered="1" gridLines="0"/>
-<pageMargins left="0.35" right="0.35" top="0.42" bottom="0.52" header="0.2" footer="0.24"/>
+<pageMargins left="0.35" right="0.35" top="${report?'0.65':'0.42'}" bottom="0.52" header="0.2" footer="0.24"/>
 <pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>
-<headerFooter><oddFooter>&amp;LСверка оборудования · ${sectionLabels[activeFilter]}&amp;RСтр. &amp;P из &amp;N</oddFooter></headerFooter>
+<headerFooter>${report?'<oddHeader>&amp;L&amp;B'+xml(report.title.replaceAll('&','&&').slice(0,160))+'</oddHeader>':''}<oddFooter>&amp;L${report?xml(report.summary):'Сверка оборудования · '+sectionLabels[activeFilter]}&amp;RСтр. &amp;P из &amp;N</oddFooter></headerFooter>
 </worksheet>`;
 }
 
@@ -1802,7 +1947,7 @@ function exportXlsx() {
     }).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${filtered?'<sheetPr filterMode="1"/>':''}<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${body}</sheetData><autoFilter ref="A1:${columnName(last)}${rows.length}">${selection}</autoFilter></worksheet>`;
   }
-  const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF145B9E"/><name val="Calibri"/></font></fonts><fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD6F0DF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFDAD6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E8FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9DDF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE5E5E5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF888888"/></left><right style="thin"><color rgb="FF888888"/></right><top style="thin"><color rgb="FF888888"/></top><bottom style="thin"><color rgb="FF888888"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="7" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="8" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const styles=workbookStyles();
   const files={
     '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -2245,6 +2390,437 @@ window.IncomingOnline=(()=>{
   addEventListener('pagehide',()=>{closed=true;clearInterval(timer);navigator.sendBeacon(endpoint,new Blob([JSON.stringify({token,action:'close'})],{type:'text/plain'}));});
   addEventListener('pageshow',event=>{if(event.persisted)start();});
   start();
+})();
+</script>
+<script>// Use the rendered section (including its search box), but keep every possible pallet for each serial.
+function teamSnapshot(){
+  const keys=new Set(tableRows.map(r=>r.key));
+  const selected=scopedResults();
+  const repeats=resultQueries?batchSummary(batchSource||resultQueries).duplicates:[];
+  const expanded=expandResultRows(orderedRows(selected),repeats);
+  return paperRows(expanded,activeFilter).filter(r=>keys.has(r.key)).map(({values:[serial,,pallet,model,store]})=>
+    ({serial,pallet,model,store:store==='Нет данных'?'':store}));
+}
+
+function teamNeedsReview(item,mark){
+  if(mark?.status==='missing'||mark?.note)return true;
+  if(mark?.status!=='found')return false;
+  const planned=item.pallet.split('\n')[0].trim();
+  return !/^\d+$/.test(planned)||Boolean(mark.actual&&planned!==mark.actual.trim());
+}
+
+// Build one immutable checklist for the preview and Excel, even when the journal has several edits.
+function teamPaperReport(title,items,marks,person=null,serials=null){
+  const rows=[];
+  let found=0,missing=0;
+  items.forEach((item,pos)=>{
+    const m=person?person.latest.get(pos):marks.get(pos);
+    if((person&&!m)||(serials&&!serials.has(item.serial)))return;
+    const checked=m?.status==='found';
+    if(checked)found++;else if(m?.status==='missing')missing++;
+    const planned=item.pallet==='Не найден'?'':item.pallet;
+    const actual=checked?m.actual?.trim():'';
+    const place=actual&&planned&&actual!==planned?actual+'\nВ базе · '+planned:actual||planned;
+    const revised=person&&marks.get(pos)?.id!==m.id;
+    const model=[item.model,revised?'Изменено позже':''].filter(Boolean).join('\n');
+    rows.push({values:[item.serial,checked?'✓':'',place,model,item.store||'']});
+  });
+  const pending=rows.length-found-missing;
+  return {title,rows,found,missing,pending,summary:'Всего '+format(rows.length)+' · Найдено '+format(found)+' · Не найдено '+format(missing)+' · Не проверено '+format(pending)};
+}
+
+function teamPrintHTML(report){
+  const title=esc(report.title);
+  const rows=report.rows.map(({values})=>'<tr>'+values.map((v,i)=>'<td'+(i===1?' class="mark"':'')+'>'+esc(v)+'</td>').join('')+'</tr>').join('');
+  return '<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>'+title+'</title><style>'+
+    '@page{size:A4 portrait;margin:11mm 10mm 12mm}*{box-sizing:border-box}body{margin:0;color:#111;background:white;font:10pt/1.26 Arial,sans-serif}'+
+    'table{border-collapse:collapse;table-layout:fixed;width:100%}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}'+
+    'th,td{border:.25mm solid #646464;vertical-align:middle;padding:1.55mm;overflow-wrap:anywhere;white-space:pre-line;text-align:left}'+
+    'th{font-size:9pt;background:#edf0f2;print-color-adjust:exact}th.banner{padding:0 0 3mm;border:none;background:white;font-weight:400}'+
+    'h1{font-size:14pt;margin:0 0 1.4mm}td{height:9mm}td:first-child{font-weight:bold;font-size:9.5pt}td:nth-child(3),th:nth-child(2),th:nth-child(3){text-align:center}'+
+    '.mark{font:16pt/1 "Segoe UI Symbol",Arial,sans-serif;text-align:center;padding:0}'+
+    '@media screen{body{padding:6mm;min-width:660px;max-width:210mm;margin:auto}}'+
+    '</style></head><body><table><colgroup><col style="width:22%"><col style="width:6%"><col style="width:13%"><col style="width:34%"><col style="width:25%"></colgroup>'+
+    '<thead><tr><th colspan="5" class="banner"><h1>'+title+'</h1>'+esc(report.summary)+'</th></tr>'+
+    '<tr><th>Серийный номер</th><th aria-label="Найдено">✓</th><th>Палета</th><th>Оборудование</th><th>Магазин / ремонт</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table><\/body><\/html>';
+}
+
+function teamWorkbook(rows,report=null){
+  const xml=s=>esc(String(s??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g,''));
+  const prefix='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const ns='http://schemas.openxmlformats.org/';
+  const rel=ns+'officeDocument/2006/relationships';
+  function relationships(type,target){
+    return prefix+'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+type+'" Target="'+target+'"/></Relationships>';
+  }
+  const lines=rows.map((row,i)=>{
+    const cells=row.map((s,j)=>'<c r="'+columnName(j)+(i+1)+'" t="inlineStr" s="'+(i?8:7)+'"><is><t xml:space="preserve">'+xml(s)+'</t></is></c>').join('');
+    return '<row r="'+(i+1)+'">'+cells+'</row>';
+  });
+  const cols=[24,19,21,18,35,34,19,23,42,18].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
+  const types='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  const main=ns+'spreadsheetml/2006/main';
+  const files={
+    '[Content_Types].xml':prefix+'<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="'+types+'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="'+types+'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="'+types+'styles+xml"/></Types>',
+    '_rels/.rels':relationships('officeDocument','xl/workbook.xml'),
+    'xl/workbook.xml':prefix+'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="Проверка" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':relationships('worksheet','worksheets/sheet1.xml').replace('</Relationships>','<Relationship Id="rId2" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>'),
+    'xl/styles.xml':workbookStyles(),
+    'xl/worksheets/sheet1.xml':prefix+'<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" state="frozen" topLeftCell="A2" activePane="bottomLeft"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+lines.join('')+'</sheetData><autoFilter ref="A1:J'+rows.length+'"/></worksheet>'
+  };
+  if(report){
+    files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet2.xml" ContentType="'+types+'worksheet+xml"/></Types>');
+    files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId3" Type="'+rel+'/worksheet" Target="worksheets/sheet2.xml"/></Relationships>');
+    files['xl/workbook.xml']=files['xl/workbook.xml'].replace('</sheets>',`<sheet name="Для печати" sheetId="2" r:id="rId3"/></sheets><definedNames>
+      <definedName name="_xlnm.Print_Titles" localSheetId="1">'Для печати'!$1:$1</definedName>
+      <definedName name="_xlnm.Print_Area" localSheetId="1">'Для печати'!$A$1:$E$${report.rows.length+1}</definedName>
+    </definedNames>`);
+    files['xl/worksheets/sheet2.xml']=paperSheet(report.rows,xml,report);
+  }
+  return zipStored(files);
+}
+
+// A nickname is a label, not a key. The server assigns one profile per registration.
+function teamPresence(p,now,windowMs,closed){
+  p.contact=Math.max(p.seen||0,p.last);
+  p.online=Boolean(!closed&&!p.departed&&p.contact&&now-p.contact<windowMs);
+}
+
+function teamPeopleModel(members,events,now,windowMs,closed){
+  const people=new Map(),authors=new Map(),names=new Map(),previous=new Map(),removed=new Set();
+  function add(id,member){
+    const p={...member,id,changes:[],latest:new Map(),found:0,missing:0};
+    people.set(id,p);
+    const key=p.nick.trim().toLocaleLowerCase('ru-RU');
+    if(!names.has(key))names.set(key,[]);
+    names.get(key).push(p);
+    return p;
+  }
+  for(const member of members)add(member.profile||'old:'+member.nick,member);
+  for(const m of events){
+    const id=m.profile||'old:'+m.nick;
+    const person=people.get(id)||add(id,{nick:m.nick,joined:null});
+    person.changes.push(m);
+    person.latest.set(m.pos,m);
+    authors.set(m.id,person);
+    if(m.status==='pending'&&['missing','found'].includes(previous.get(m.pos)?.status))removed.add(m.id);
+    previous.set(m.pos,m);
+  }
+  for(const group of names.values()){
+    group.forEach((p,index)=>{
+      p.name=group.length>1?p.nick+' · №'+(index+1):p.nick;
+      p.last=p.changes.at(-1)?.at||0;
+      teamPresence(p,now,windowMs,closed);
+      p.revised=0;
+      for(const row of p.latest.values()){
+        if(previous.get(row.pos)?.id!==row.id)p.revised++;
+        if(row.status==='found')p.found++;
+        if(row.status==='missing')p.missing++;
+      }
+    });
+  }
+  return {people,authors,removed};
+}
+
+function teamGroups(items,marks,events,person){
+  const log=person?person.changes:events;
+  const all=person
+    ?[...person.latest.values()].sort((a,b)=>b.id-a.id).map(m=>({item:items[m.pos],m}))
+    :items.map((item,pos)=>({item,m:marks.get(pos)}));
+  const groups={all,pending:[],found:[],missing:[],review:[],events:log.slice().reverse().map(m=>({item:items[m.pos],m}))};
+  for(const row of all){
+    groups[row.m?.status||'pending'].push(row);
+    if(teamNeedsReview(row.item,row.m))groups.review.push(row);
+  }
+  return groups;
+}
+
+(()=>{
+  const dlg=$('teamDialog');
+  const label={all:'Все',pending:'Осталось',found:'Найдено',missing:'Не найдено',review:'Сверить',events:'Журнал'};
+  const status=m=>!m||m.status==='pending'?'Не проверено':label[m.status];
+  const date=t=>new Date(t).toLocaleString('ru-RU');
+  const heads=['Серийник','Палета по базе','Статус','Факт. палета','Оборудование','Магазин / ремонт','Ник','Время','Комментарий','Сверить'];
+  const session=document.querySelector('meta[name="pf-window"]')?.content;
+  if(!session)return;
+  $('teamOpen').hidden=$('teamCreate').hidden=false;
+  let generation=0,timer,task=null,items=[],members=[],marks=new Map(),events=[],filter='all',preview=[],output=[];
+  let selectedPerson='',staff=teamPeopleModel([],[],0,0,false),unavailable=false;
+  const setError=s=>{$('teamError').textContent=s;$('teamError').hidden=!s};
+  async function request(cmd,params={}){
+    let response;
+    try{
+      response=await fetch('http://127.0.0.1:8875/api/team',{method:'POST',credentials:'omit',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd,_window:session,...params}),
+        signal:AbortSignal.timeout(22000)});
+    }catch{throw Error('Нет связи с приложением. Откройте PalletFinder и повторите.')}
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Не удалось получить задание.');
+    return data;
+  }
+  function change(next){
+    clearTimeout(timer);generation++;setError('');
+    $('teamStart').hidden=next!=='new';$('teamTools').hidden=next==='new';
+    $('teamView').hidden=next!=='view';$('teamEmpty').hidden=next!=='wait';
+    $('teamHeading').textContent=next==='new'?'Передать список сотруднику':'Проверки сотрудников';
+    if(!dlg.open)dlg.showModal();
+    $('teamNew').disabled=!tableRows.length;
+    return generation;
+  }
+  function table(id,headers,rows,styles=[]){
+    const container=$(id),scroll=container.scrollTop;
+    container.innerHTML=rows.length?'<table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(row=>'<tr>'+row.map((v,i)=>'<td class="'+(styles[i]?.(v)||'')+'">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':
+      '<p class="team-empty">В этом разделе нет позиций.</p>';
+    container.scrollTop=scroll;
+  }
+  function showPreview(){
+    const stores=$('teamStores').checked;
+    table('teamPreview',['Серийник','Палета','Оборудование',...(stores?['Магазин / ремонт']:[])],
+      preview.map(x=>[x.serial,x.pallet,x.model,...(stores?[x.store]:[])]),[()=>'tsn',()=>'tplace']);
+  }
+  function create(){
+    preview=teamSnapshot();
+    if(!preview.length){toast('Выберите непустой раздел результатов.');return}
+    change('new');
+    $('teamName').value='Проверка · '+new Date().toLocaleDateString('ru-RU');
+    const q=$('resultSearch').value.trim();
+    $('teamScope').textContent='Раздел «'+sectionLabels[activeFilter]+'»'+(q?' · поиск «'+q+'»':'')+
+      ' · '+format(preview.length)+' уникальных номеров. Повторы объединены, все возможные палеты сохранены.';
+    $('teamStores').checked=false;
+    $('teamSubmit').disabled=false;
+    showPreview();$('teamName').select();
+  }
+  function presence(p){
+    if(task.closed)return 'Задание закрыто';
+    if(p.departed)return 'Вышел · '+date(p.departed);
+    if(unavailable)return 'Нет связи с сервером';
+    if(p.online)return 'В задании';
+    if(p.contact)return 'Последняя связь · '+date(p.contact);
+    return p.joined?'Вход · '+date(p.joined):'Ранние отметки';
+  }
+  function displayPeople(){
+    const roster=$('teamRoster'),person=staff.people.get(selectedPerson);
+    const people=[...staff.people.values()];
+    $('teamShare').hidden=!!task.closed||!!person;
+    $('teamClosed').hidden=!task.closed||!!person;
+    $('teamMeter').hidden=!!person;
+    $('teamStaff').hidden=!people.length;
+    $('teamProfile').hidden=!person;roster.hidden=!!person;
+    $('teamPeople').textContent=people.length?'Сотрудники · '+people.length+
+      (task.closed||unavailable?'':'   /   В задании · '+people.filter(p=>p.online).length):'Пока никто не вошёл';
+    $('teamPeople').title='В задании — страница сотрудника выходила на связь за последние 30 секунд.';
+    if(person){
+      $('teamWho').textContent=person.name;
+      $('teamPresence').textContent=presence(person);
+      $('teamPresence').classList.toggle('is-online',person.online&&!unavailable);
+      $('teamHistoryInfo').textContent=[
+        person.joined?'Вход · '+date(person.joined):'Старые отметки по нику',
+        person.last?'Последнее действие · '+date(person.last):'Действий пока нет',
+        'Проверено · '+format(person.found+person.missing),
+        ...(person.revised?['Изменено позже · '+format(person.revised)]:[])
+      ].join('   /   ');
+      return;
+    }
+    const focused=roster.contains(document.activeElement)?document.activeElement.dataset.person:null;
+    const html=people.sort((a,b)=>Number(b.online)-Number(a.online)).map(p=>
+      '<button class="team-person" data-person="'+esc(p.id)+'" title="Открыть профиль '+esc(p.name)+'">'+
+      '<span class="person-name">'+esc(p.name)+'</span><span class="person-state'+(p.online&&!unavailable?' is-online':'')+'">'+esc(presence(p))+'</span>'+
+      '<span class="person-counts"><b>'+format(p.found)+'</b> найдено · <b>'+format(p.missing)+'</b> не найдено'+
+      (p.revised?' · <em>позже изменено '+format(p.revised)+'</em>':'')+'</span></button>').join('');
+    if(roster.innerHTML!==html){
+      const scroll=roster.scrollTop;
+      roster.innerHTML=html;roster.scrollTop=scroll;
+      if(focused)Array.from(roster.children).find(b=>b.dataset.person===focused)?.focus({preventScroll:true});
+    }
+  }
+  function choosePerson(id){
+    if(id&&!staff.people.has(id))return;
+    const before=selectedPerson;
+    selectedPerson=id;
+    filter='all';$('teamSearch').value='';$('teamTable').scrollTop=0;
+    render();
+    if(id)$('teamBack').focus({preventScroll:true});
+    else Array.from($('teamRoster').children).find(b=>b.dataset.person===before)?.focus({preventScroll:true});
+  }
+  function render(){
+    const person=staff.people.get(selectedPerson);
+    displayPeople();
+    const groups=teamGroups(items,marks,events,person);
+    const tabs=person?{...label,all:'Позиции',pending:'Без отметки'}:label;
+    const ratio=k=>100*groups[k].length/items.length;
+    $('teamMeter').innerHTML='<i style="width:'+ratio('found')+'%"></i><i style="width:'+ratio('missing')+'%"></i>';
+    $('teamTabs').innerHTML=Object.entries(tabs).map(([k,v])=>'<button data-section="'+k+'" aria-pressed="'+(k===filter)+'">'+v+' <b>'+format(groups[k].length)+'</b></button>').join('');
+    const q=normalize($('teamSearch').value);
+    const rows=groups[filter].map(({item:x,m})=>{
+      const later=m&&marks.get(m.pos)?.id!==m.id;
+      const state=staff.removed.has(m?.id)?'Снято':status(m);
+      return [x.serial,x.pallet,state+(later?'\nИзменено позже':''),m?.actual||'',x.model,x.store||'',
+        staff.authors.get(m?.id)?.name||m?.nick||'',m?date(m.at):'',m?.note||'',teamNeedsReview(x,m)?'Да':''];
+    });
+    output=q?rows.filter(row=>row.some(v=>normalize(v).includes(q))):rows;
+    const displayed=output.map(r=>[r[0],r[1],r[2],r[3],[r[6],r[7]].filter(Boolean).join('\n'),r[8],r[4],r[5]]);
+    table('teamTable',['Серийник','Палета','Статус','Факт','Ник / время','Комментарий','Оборудование','Магазин / ремонт'],displayed,
+      [()=>'tsn',v=>/^\d+$/.test(v)?'tplace':'tmiss',v=>v===label.found?'tfound':v===label.missing?'tmiss':'tmuted',()=>'tactual']);
+    $('teamExport').disabled=!output.length;
+    $('teamPrint').disabled=!groups.all.length;
+    const hint=filter==='events'?'Все действия по времени, включая исправления и снятые отметки.':
+      person?'По каждому номеру показано последнее действие сотрудника. Если его исправили, есть пометка «Изменено позже».':
+        'Нажмите на сотрудника, чтобы посмотреть его отметки и журнал. В «Сверить» собраны расхождения и комментарии.';
+    $('teamFoot').textContent='Показано '+format(output.length)+' из '+format(rows.length)+'. '+hint;
+  }
+  async function refresh(id,initial=true){
+    if(!id)return;
+    const g=initial?change('wait'):generation;
+    if(initial){
+      $('teamEmpty').textContent='Загружаем задание…';task=null;
+      $('teamSearch').value='';filter='all';$('teamTable').scrollTop=0;
+      marks=new Map();events=[];items=[];members=[];selectedPerson='';unavailable=false;
+    }
+    try{
+      let draw=initial,now=0,windowMs=30000;
+      const oldMembers=members;
+      do{
+        const r=await request('read',{id,after:items.length?(events.at(-1)?.id||0):undefined});
+        if(g!==generation)return;
+        task=r.task;
+        if(r.items)items=r.items;
+        members=r.members||[];
+        now=r.serverTime||Date.now();windowMs=r.presenceWindow||30000;
+        for(const m of r.updates){events.push(m);marks.set(m.pos,m);draw=true}
+        if(!r.more)break;
+      }while(true);
+      unavailable=false;
+      if(draw||members.length!==oldMembers.length){
+        staff=teamPeopleModel(members,events,now,windowMs,task.closed);
+        if(!staff.people.has(selectedPerson))selectedPerson='';
+      }else{
+        // Presence-only polls leave the rows, search and scroll position unchanged.
+        for(const m of members){
+          const p=staff.people.get(m.profile||'old:'+m.nick);
+          if(!p)continue;
+          p.seen=m.seen;p.departed=m.departed;
+          teamPresence(p,now,windowMs,task.closed);
+        }
+      }
+      setError('');$('teamView').hidden=false;$('teamEmpty').hidden=true;
+      $('teamUrl').value=task.url||'';
+      $('teamSync').textContent=task.closed?'Закрыто '+date(task.closed):'Обновлено в '+new Date().toLocaleTimeString('ru-RU')+' · каждые 5 с';
+      if(draw||members.length!==oldMembers.length)render();else displayPeople();
+    }catch(e){
+      if(g===generation){unavailable=true;if(task)displayPeople();setError(e.message);$('teamSync').textContent='Данные могут быть устаревшими.';$('teamEmpty').textContent='Обновите список заданий.'}
+    }finally{
+      if(g===generation&&task&&!task.closed)timer=setTimeout(()=>refresh(id,false),5000);
+    }
+  }
+  function fillPicker(tasks,preferred){
+    $('teamPick').innerHTML=tasks.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.title)+' · '+t.total+' шт. · '+date(t.created)+(t.closed?' · закрыто':'')+'</option>').join('');
+    if(tasks.some(x=>x.id===preferred))$('teamPick').value=preferred;
+  }
+  async function showList(preferred){
+    const g=change('wait');
+    $('teamEmpty').textContent='Загружаем задания…';
+    try{
+      const data=await request('list');
+      if(g!==generation)return;
+      fillPicker(data.tasks,preferred);
+      if(!data.tasks.length){$('teamEmpty').textContent='Заданий пока нет. Найдите серийные номера в программе и нажмите «Передать список».';return}
+
+      await refresh($('teamPick').value);
+    }catch(e){if(g===generation){setError(e.message);$('teamEmpty').textContent='Задания не загружены.'}}
+  }
+  $('teamStart').onsubmit=async e=>{
+    e.preventDefault();
+    const g=generation,title=$('teamName').value.trim();
+    if($('teamSubmit').disabled)return;
+    if(!title){setError('Введите название задания.');return}
+    $('teamSubmit').disabled=true;setError('');
+    try{
+      const sent=preview.map(x=>({...x,store:$('teamStores').checked?x.store:''}));
+      const created=await request('create',{title,items:sent});
+      if(g!==generation)return;
+      const view=change('view');
+      selectedPerson='';staff=teamPeopleModel([],[],0,0,false);unavailable=false;
+      task=created;items=sent;members=[];events=[];marks=new Map();filter='all';
+      $('teamSearch').value='';$('teamTable').scrollTop=0;
+      $('teamPick').innerHTML='<option value="'+esc(task.id)+'">'+esc(task.title)+' · '+task.total+' шт. · '+date(task.created)+'</option>';
+      $('teamPeople').textContent='';$('teamSync').textContent='Задание создано. Скопируйте ссылку для сотрудника.';
+      $('teamShare').hidden=false;$('teamClosed').hidden=true;$('teamUrl').value=task.url;
+      render();
+      timer=setTimeout(()=>refresh(created.id,false),5000);
+      // The confirmed link is usable even when loading earlier assignments fails.
+      request('list').then(({tasks})=>{
+        if(view===generation)fillPicker(tasks,created.id);
+      }).catch(()=>{});
+    }catch(err){if(g===generation){setError(err.message+' Если связь прервалась, проверьте список заданий перед повтором.');$('teamSubmit').disabled=false}}
+  };
+  async function finish(remove){
+    const id=task.id,g=generation;
+    if(!confirm((remove?'Удалить задание и все его отметки без возможности восстановления?':'Закрыть ссылку для всех сотрудников? Итоги останутся в «Проверках».')+'\n'+task.title))return;
+    clearTimeout(timer);
+    try{await request(remove?'delete':'close',{id});if(g===generation)await showList(remove?null:id)}
+    catch(e){if(g===generation){setError(e.message);if(!task.closed)timer=setTimeout(()=>refresh(id,false),5000)}}
+  }
+  $('teamCreate').onclick=$('teamNew').onclick=create;
+  $('teamOpen').onclick=$('teamCancel').onclick=$('teamReload').onclick=()=>showList($('teamPick').value);
+  $('teamPick').onchange=()=>refresh($('teamPick').value);
+  $('teamStores').onchange=showPreview;
+  $('teamStop').onclick=()=>finish(false);$('teamDelete').onclick=()=>finish(true);
+  $('teamCopy').onclick=async()=>{
+    try{await navigator.clipboard.writeText($('teamUrl').value);$('teamCopy').textContent='Скопировано';setTimeout(()=>$('teamCopy').textContent='Скопировать ссылку',1800)}
+    catch{$('teamUrl').select();setError('Ссылка выделена. Нажмите Ctrl+C для копирования.')}
+  };
+  $('teamRoster').onclick=e=>{
+    const button=e.target.closest('button[data-person]');
+    if(button)choosePerson(button.dataset.person);
+  };
+  $('teamBack').onclick=()=>choosePerson('');
+  $('teamSearch').oninput=()=>{$('teamTable').scrollTop=0;render()};
+  $('teamTabs').onclick=e=>{const b=e.target.closest('button');if(b){filter=b.dataset.section;$('teamTable').scrollTop=0;render()}};
+  function printSnapshot(filtered){
+    const person=staff.people.get(selectedPerson);
+    const q=$('teamSearch').value.trim();
+    const section=person&&filter==='pending'?'Без отметки':label[filter];
+    const parts=[task.title,person?.name];
+    if(filtered&&filter!=='all')parts.push(section);
+    if(filtered&&q)parts.push('Поиск «'+q+'»');
+    return teamPaperReport(parts.filter(Boolean).join(' · '),items,marks,person,
+      filtered?new Set(output.map(row=>row[0])):null);
+  }
+  const printBox=$('teamPaperDialog'),frame=$('teamPrintFrame'),scope=$('teamPaperScope');
+  let snapshots=null;
+  function showPaper(){
+    const report=snapshots[scope.value];
+    $('teamPrintNow').disabled=true;
+    frame.onload=()=>{
+      if(snapshots&&frame.contentDocument?.querySelector('tbody tr'))$('teamPrintNow').disabled=false;
+    };
+    frame.srcdoc=teamPrintHTML(report);
+    $('teamPaperInfo').textContent=(snapshots.stale?'Нет связи. Показаны последние полученные данные. ':'')+
+      'Галочка — найдено. Пустая клетка — не нашли или ещё не проверили. Каждый номер указан один раз.';
+  }
+  $('teamPrint').onclick=()=>{
+    const person=staff.people.get(selectedPerson);
+    snapshots={all:printSnapshot(false),stale:unavailable};
+    scope.replaceChildren(new Option((person?'Все позиции сотрудника':'Всё задание')+' · '+format(snapshots.all.rows.length),'all'));
+    if((filter!=='all'||$('teamSearch').value.trim())&&output.length){
+      snapshots.filtered=printSnapshot(true);
+      scope.add(new Option('По текущему фильтру · '+format(snapshots.filtered.rows.length),'filtered'));
+    }
+    scope.value='all';
+    printBox.showModal();
+    showPaper();
+  };
+  scope.onchange=showPaper;
+  $('teamPrintNow').onclick=()=>{frame.contentWindow.focus();frame.contentWindow.print()};
+  printBox.addEventListener('close',()=>{snapshots=null;frame.onload=null;frame.removeAttribute('srcdoc')});
+  $('teamExport').onclick=()=>{
+    const person=staff.people.get(selectedPerson);
+    const title=(task.title+(person?' — '+person.name:'')).replace(/[\\/:*?"<>|]/g,'_');
+    download(teamWorkbook([heads,...output],printSnapshot(true)),title+' — '+(person&&filter==='pending'?'Без отметки':label[filter])+'.xlsx');
+  };
+  dlg.addEventListener('close',()=>{generation++;clearTimeout(timer);$('teamUrl').value='';});
 })();
 </script>
 </body>
