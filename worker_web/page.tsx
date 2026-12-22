@@ -1,6 +1,6 @@
 import {createRoot} from "react-dom/client";
 import {useEffect,useState,useRef,useMemo} from "react";
-import { Package, Check, Search, X, PencilLine, CircleAlert, LogOut, MapPin, RotateCw, ListChecks, UserRound } from "lucide-react";
+import { Package, Check, Search, X, PencilLine, CircleAlert, LogOut, MapPin, RotateCw, ListChecks, UserRound, Copy, KeyRound } from "lucide-react";
 
 type Item={serial:string,pallet:string,model:string,store:string};
 type Status="pending"|"found"|"missing";
@@ -11,12 +11,12 @@ const labels={all:"Все",pending:"Осталось",found:"Найдено",mis
 const clean=(s:string)=>s.trim().replace(/^s\s*\/\s*n\s*[:#]?\s*|^sn(?:\s+|[:#]\s*)/i,"").replace(/\s/g,"").toUpperCase();
 const time=(at:number)=>new Date(at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 class RequestError extends Error {constructor(public code:number,msg:string){super(msg)}}
-type Reply={error?:string,session:string,items?:Item[],task:Job,nick:string,updates:Mark[],more:boolean,mark:Mark};
+type Reply={error?:string,code:string,session:string,items?:Item[],task:Job,nick:string,updates:Mark[],more:boolean,mark:Mark};
 async function send(body:object){
   let r;
   try {
     r=await fetch("/api/check",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(body),signal:AbortSignal.timeout(40000)});
+      keepalive:(body as {cmd?:string}).cmd==="mark",body:JSON.stringify(body),signal:AbortSignal.timeout(40000)});
   }catch{throw new RequestError(0,"Нет связи с ПК руководителя. Проверьте интернет и уточните, открыта ли программа.");}
   const data=await r.json().catch(()=>null) as Reply|null;
   if(!data||!r.ok)throw new RequestError(r.status,data?.error||"Связь с ПК прервалась. Уточните у руководителя, действует ли ссылка.");
@@ -43,6 +43,46 @@ export default function Page(){
   const [busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft|null>(null),[last,setLast]=useState(0);
   const [notice,setNotice]=useState(""), [retry,setRetry]=useState(0);
   const modal=useRef<HTMLDialogElement>(null),search=useRef<HTMLInputElement>(null);
+  const [restore,setRestore]=useState(false),[loginCode,setLoginCode]=useState(""),[duplicate,setDuplicate]=useState(false);
+  const [mine,setMine]=useState<Record<number,Mark>>({}),[historyLimit,setHistoryLimit]=useState(40);
+  const [codeVisible,setCodeVisible]=useState(false),[myCode,setMyCode]=useState(""),[codeError,setCodeError]=useState(""),[copyText,setCopyText]=useState("");
+  const personal=useRef<HTMLDialogElement>(null),codeSeq=useRef(0);
+  function entry(back:boolean){
+    setRestore(back);setError("");setLoginCode("");setDuplicate(false);
+  }
+  function hideCode(){
+    codeSeq.current++;setCodeVisible(false);setMyCode("");setCodeError("");setCopyText("");
+  }
+  function closeProfile(){
+    hideCode();setHistoryLimit(40);
+  }
+  function openProfile(){
+    if(!personal.current?.open)personal.current?.showModal();
+    if(personal.current)personal.current.scrollTop=0;
+  }
+  async function openCode(){
+    openProfile();
+    const seq=++codeSeq.current;
+    setCodeVisible(true);setCodeError("");setCopyText("");
+    try{
+      const data=await send({cmd:"myCode",link,session});
+      if(seq===codeSeq.current)setMyCode(data.code);
+    }catch(e){
+      if(seq!==codeSeq.current)return;
+      if(e instanceof RequestError&&(e.code===401||e.code===404)){report(e);return}
+      setCodeError("Не удалось получить код. Проверьте связь и попробуйте ещё раз.");
+    }
+  }
+  async function copyCode(){
+    const seq=codeSeq.current;
+    try{await navigator.clipboard.writeText(myCode);if(seq===codeSeq.current)setCopyText("Код скопирован. Не передавайте его другим сотрудникам.")}
+    catch{if(seq===codeSeq.current)setCopyText("Скопировать не удалось. Запишите эти 10 цифр.")}
+  }
+  useEffect(()=>{
+    if(!myCode)return;
+    const t=setTimeout(hideCode,60000);
+    return ()=>clearTimeout(t);
+  },[myCode]);
   const sessionKey=(code:string)=>"pf-access-"+code.slice(0,20);
   useEffect(()=>{
     const code=location.hash.slice(1);
@@ -56,10 +96,12 @@ export default function Page(){
     return ()=>window.removeEventListener("hashchange",reload);
   },[]);
   function leave(){
-    try{localStorage.removeItem(sessionKey(link))}catch{}
+    try{if(localStorage.getItem(sessionKey(link))===session)localStorage.removeItem(sessionKey(link))}catch{}
+    personal.current?.close();closeProfile();setMine({});entry(true);setLimit(60);
     setSession("");setWho("");setJob(null);setItems([]);setMarks({});setDraft(null);setQuery("");setNick("");setLast(0);setError("");setNotice("");setTab("all");
   }
   function logout(){
+    if(!confirm("Выйти из профиля? Ваши отметки сохранены. Для возврата понадобится код из профиля или от руководителя."))return;
     void send({cmd:"leave",link,session}).catch(()=>{});
     leave();
   }
@@ -69,17 +111,26 @@ export default function Page(){
     if(e instanceof RequestError && e.code===401)leave();
     setError(text);
   }
-  async function register(){
-    if(!nick.trim()||busy)return;
+  async function register(distinct=false){
+    if(busy||(restore ? loginCode.length!==10 : !nick.trim()||(duplicate&&!distinct)))return;
     setBusy(true);setError("");
     try{
-      const data=await send({link,cmd:"register",nick:nick.trim()});
+      const data=await send(restore?{link,cmd:"resume",code:loginCode}:{link,cmd:"register",nick:nick.trim(),checkNick:!distinct});
       try{localStorage.setItem(sessionKey(link),data.session)}catch{}
-      setSession(data.session);
-    }catch(e){report(e)}finally{setBusy(false)}
+      setSession(data.session);setLoginCode("");setDuplicate(false);
+      if(restore)setNotice("Вы вернулись в свой профиль");
+    }catch(e){
+      if(!restore&&e instanceof RequestError&&e.code===409&&e.message.startsWith("Этот ник"))setDuplicate(true);
+      else report(e);
+    }finally{setBusy(false)}
   }
   function merge(events:Mark[]){
     if(!events.length)return;
+    if(events.some(m=>m.mine))setMine(old=>{
+      const next={...old};
+      for(const row of events)if(row.mine&&(next[row.pos]?.id||0)<row.id)next[row.pos]=row;
+      return next;
+    });
     setMarks(old=>{
       const next={...old};
       for(const row of events)if((next[row.pos]?.id||0)<row.id)next[row.pos]=row;
@@ -121,12 +172,14 @@ export default function Page(){
     setBusy(true);setError("");
     try{
       const res=await send({cmd:"mark",link,session,...change,actual:change.status==="found"?change.actual:""});
-      merge([res.mark]);setDraft(null);setNotice(items[change.pos].serial+" · "+labels[change.status]);setLast(Date.now());
+      merge([res.mark]);setDraft(null);setNotice("Сохранено · "+items[change.pos].serial+" · "+(change.status==="pending"?"Отметка снята":labels[change.status]));setLast(Date.now());
     }catch(e){
       if(e instanceof RequestError&&e.code===409){setDraft(null);setRetry(v=>v+1)}
       report(e);
     }finally{setBusy(false)}
   }
+  const mineList=useMemo(()=>Object.values(mine).sort((a,b)=>b.id-a.id),[mine]);
+  const mineFound=mineList.filter(m=>m.status==="found").length,mineMissing=mineList.filter(m=>m.status==="missing").length;
   const counts={all:items.length,found:0,missing:0,pending:items.length};
   for(const m of Object.values(marks))if(m.status!=="pending"){counts[m.status]++;counts.pending--}
   const visible=useMemo(()=>{
@@ -139,16 +192,28 @@ export default function Page(){
   const warning=error?<div className="warning" role="alert"><CircleAlert size={19}/>{error}<button onClick={()=>{setError("");setRetry(v=>v+1)}}>Обновить</button></div>:null;
   return <main>
     <header><span className="logo"><Package size={23}/></span><b>PalletFinder</b>
-      {job&&<button className="who" disabled={busy} onClick={logout} aria-label={"Выйти · "+who}><span>{who}</span><LogOut size={17}/></button>}
+      {job&&<button className="who" disabled={busy} onClick={openProfile} aria-label={"Мой профиль · "+who}><UserRound size={17}/><span>{who}</span></button>}
     </header>
     {!job?<section className="welcome">
       <div className="emblem"><ListChecks size={34}/></div>
       <h1>{fatal?"Задание недоступно":"Проверка палет"}</h1>
       {fatal?<p>{fatal}</p>:!ready?<p>Открываем…</p>:!link?<p>Откройте ссылку от руководителя. У каждого задания своя ссылка.</p>:session?<p>Загружаем задание…</p>:
       <form onSubmit={e=>{e.preventDefault();void register()}}>
-        <p>Введите ник. Ваши отметки и время работы увидит руководитель на своём ПК.</p>
-        <label htmlFor="nick">Ваш ник</label><div className="search"><UserRound size={20}/><input id="nick" required maxLength={32} placeholder="Например, Саша" value={nick} onChange={e=>setNick(e.target.value)}/></div>
-        <button className="primary" disabled={busy||!nick.trim()}>{busy?"Открываем…":"Начать проверку"}</button>
+        <div className="entry-tabs" role="group" aria-label="Вход в задание">
+          <button type="button" disabled={busy} aria-pressed={!restore} onClick={()=>entry(false)}>Впервые</button>
+          <button type="button" disabled={busy} aria-pressed={restore} onClick={()=>entry(true)}>Вернуться в профиль</button>
+        </div>
+        {restore?<><p>Введите личный код этого задания. Если вы его не сохранили, попросите код у руководителя.</p>
+          <label htmlFor="access">Код для возврата</label>
+          <input id="access" type="text" inputMode="numeric" autoComplete="off" required maxLength={14} placeholder="10 цифр" value={loginCode}
+            onChange={e=>{setLoginCode(e.target.value.replace(/[^0-9]/g,"").slice(0,10));setError("")}}/>
+        </>:<><p>Введите ник для нового профиля. Ваши отметки сохраняются на ПК руководителя.</p>
+          <label htmlFor="nick">Ваш ник</label><div className="search"><UserRound size={20}/><input id="nick" required maxLength={32} placeholder="Например, Саша" value={nick} onChange={e=>{setNick(e.target.value);setDuplicate(false);setError("")}}/></div></>}
+        {duplicate&&!restore?<div className="duplicate">
+          <p>В этом задании уже есть такой ник. Чтобы сохранить историю в одном профиле, войдите по коду.</p>
+          <button type="button" className="primary" disabled={busy} onClick={()=>entry(true)}>Вернуться в профиль</button>
+          <button type="button" className="distinct" disabled={busy} onClick={()=>void register(true)}>Я другой сотрудник с таким ником</button>
+        </div>:<button className="primary" disabled={busy||(restore?loginCode.length!==10:!nick.trim())}>{busy?"Открываем…":restore?"Продолжить проверку":"Начать проверку"}</button>}
       </form>}{warning}
     </section>:<>
       <section className="overview">
@@ -156,6 +221,10 @@ export default function Page(){
         <div className="totals"><span>Проверено <b>{items.length-counts.pending} из {items.length}</b></span>
           <small>{last?"Сверено в "+time(last).slice(-5):"Загрузка…"}</small></div>
         <div className="meter"><i style={{width:100*counts.found/items.length+"%"}}/><i style={{width:100*counts.missing/items.length+"%"}}/></div>
+        <div className="my-tools">
+          <button type="button" disabled={busy} onClick={openProfile}>Мои отметки · {mineList.length}</button>
+          <button type="button" disabled={busy} onClick={openCode}><KeyRound size={15}/>Код для возврата</button>
+        </div>
       </section>
       <section className="bar">
         <div className="search"><Search size={20}/><input ref={search} type="text" inputMode="search" autoComplete="off" autoCorrect="off" spellCheck={false} aria-label="Поиск по заданию" placeholder="Серийник, палета или магазин" value={query} onChange={e=>{setQuery(e.target.value);setLimit(60)}} onKeyDown={e=>{if(e.key==="Enter")search.current?.select()}}/>
@@ -183,6 +252,33 @@ export default function Page(){
           {(tab!=="all"||query)&&<button onClick={()=>{setTab("all");setQuery("")}}>Показать весь список</button>}</div>}
         {limit<visible.length&&<button className="more" onClick={()=>setLimit(n=>n+60)}>Показать ещё · осталось {visible.length-limit}</button>}
       </div>
+      <dialog ref={personal} className="personal" aria-label="Мой профиль" onClose={closeProfile}>
+        <div className="line"><strong>{who}</strong><button type="button" aria-label="Закрыть профиль" onClick={()=>personal.current?.close()}><X size={21}/></button></div>
+        <div className="my-summary">
+          <span>Найдено <b>{mineFound}</b></span><span>Не найдено <b>{mineMissing}</b></span>
+        </div>
+        {codeVisible?<section className="code-panel">
+          <div className="line"><b>Код для возврата</b><button onClick={hideCode}>Скрыть</button></div>
+          {myCode?<button type="button" className="code-value" aria-label="Скопировать код" onClick={copyCode}>
+            {myCode.slice(0,5)} {myCode.slice(5)} <Copy size={18}/></button>:<p>{codeError||"Получаем код…"}</p>}
+          <p role="status">{copyText||"Сохраните код для себя. По действующей ссылке нажмите «Вернуться в профиль» и введите эти цифры."}</p>
+        </section>:<button type="button" className="reveal" onClick={openCode}><KeyRound size={17}/>Код для возврата</button>}
+        <button type="button" className="primary" onClick={()=>{personal.current?.close();setQuery("");setLimit(60);setTab(counts.pending?"pending":"all");window.scrollTo(0,0)}}>{counts.pending?"Осталось проверить · "+counts.pending:"Вернуться ко всем позициям"}</button>
+        <h2>Мои отметки</h2>
+        {!mineList.length?<p>После первой отметки здесь появятся ваши результаты.</p>:<>
+          <p>Последняя отметка по каждому номеру. Новые сверху.</p>
+          <div className="my-history">
+            {mineList.slice(0,historyLimit).map(m=><div key={m.pos}>
+              <b>{items[m.pos]?.serial}</b>
+              <span className={m.status}>{m.status==="pending"?"Отметка снята":labels[m.status]}</span>
+              <small>{time(m.at)}{m.actual?" · Палета "+m.actual:""}{marks[m.pos]?.id!==m.id?" · Изменено позже":""}</small>
+              {m.note&&<small>{m.note}</small>}
+            </div>)}
+          </div>
+          {mineList.length>historyLimit&&<button className="more" onClick={()=>setHistoryLimit(n=>n+40)}>Показать ещё</button>}
+        </>}
+        <button type="button" className="signout" onClick={logout}><LogOut size={17}/>Выйти из профиля</button>
+      </dialog>
       <dialog ref={modal} onCancel={()=>setDraft(null)}>
         {draft&&<form onSubmit={e=>{e.preventDefault();void save(draft)}}>
           <div className="line"><strong>{items[draft.pos].serial}</strong><button type="button" aria-label="Закрыть" onClick={()=>setDraft(null)}><X/></button></div>

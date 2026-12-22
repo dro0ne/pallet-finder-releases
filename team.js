@@ -87,7 +87,7 @@ function teamWorkbook(rows,report=null){
   return zipStored(files);
 }
 
-// A nickname is a label, not a key. The server assigns one profile per registration.
+// Multiple people can share a nickname. Returning workers keep the same profile ID.
 function teamPresence(p,now,windowMs,closed){
   p.contact=Math.max(p.seen||0,p.last);
   p.online=Boolean(!closed&&!p.departed&&p.contact&&now-p.contact<windowMs);
@@ -230,6 +230,7 @@ function teamGroups(items,marks,events,person){
     return data;
   }
   function change(next){
+    hideCode();
     clearTimeout(timer);generation++;setError('');linkError='';pendingAccess=false;
     for(const b of $('teamHosting').querySelectorAll('button'))b.disabled=false;
     $('teamStart').hidden=next!=='new';$('teamTools').hidden=next==='new';
@@ -283,6 +284,8 @@ function teamGroups(items,marks,events,person){
     $('teamPeople').textContent=people.length?'Сотрудники · '+people.length+
       (task.closed||unavailable?'':'   /   В задании · '+people.filter(p=>p.online).length):'Пока никто не вошёл';
     $('teamPeople').title='В задании — страница сотрудника выходила на связь за последние 30 секунд.';
+    $('teamGetCode').hidden=!pc()||!person||!person.profile||!!task.closed;
+    if($('teamGetCode').hidden&&!$('teamCodeBox').hidden)hideCode();
     if(person){
       $('teamWho').textContent=person.name;
       $('teamPresence').textContent=presence(person);
@@ -309,6 +312,7 @@ function teamGroups(items,marks,events,person){
   }
   function choosePerson(id){
     if(id&&!staff.people.has(id))return;
+    hideCode();
     const before=selectedPerson;
     selectedPerson=id;
     filter='all';$('teamSearch').value='';$('teamTable').scrollTop=0;
@@ -473,6 +477,46 @@ function teamGroups(items,marks,events,person){
     const button=e.target.closest('button[data-person]');
     if(button)choosePerson(button.dataset.person);
   };
+  let codeTimer,codeRequest=0;
+  function hideCode(){
+    clearTimeout(codeTimer);codeRequest++;
+    $('teamCodeBox').hidden=true;$('teamCodeCopy').hidden=true;
+    $('teamCodeDigits').textContent='';$('teamCodeHelp').textContent='';
+    $('teamGetCode').setAttribute('aria-expanded','false');
+  }
+  $('teamCodeHide').onclick=hideCode;
+  $('teamGetCode').onclick=async()=>{
+    if(!$('teamCodeBox').hidden){hideCode();return}
+    const person=staff.people.get(selectedPerson);
+    if(!pc()||!person||!task||task.closed)return;
+    const seq=++codeRequest;
+    $('teamCodeBox').hidden=false;
+    $('teamGetCode').setAttribute('aria-expanded','true');
+    $('teamCodeHelp').textContent='Получаем код…';
+    try{
+      const data=await request('profileCode',{id:task.id,profile:person.id});
+      if(seq!==codeRequest)return;
+      if(!/^\d{10}$/.test(data.code))throw Error('Не удалось получить код.');
+      $('teamCodeDigits').textContent=data.code.slice(0,5)+' '+data.code.slice(5);
+      $('teamCodeCopy').hidden=false;
+      $('teamCodeHelp').textContent='Передайте код лично сотруднику «'+person.name+'». По действующей ссылке нужно выбрать «Вернуться в профиль» и ввести код.'+
+        (task.url?'':' Чтобы получить ссылку, нажмите «Все сотрудники» → «Включить доступ».');
+      codeTimer=setTimeout(hideCode,60000);
+    }catch(e){if(seq===codeRequest)$('teamCodeHelp').textContent=e.message}
+  };
+  $('teamCodeCopy').onclick=async()=>{
+    const seq=codeRequest,code=$('teamCodeDigits').textContent.replace(/ /g,'');
+    if(!code)return;
+    try{
+      await navigator.clipboard.writeText(code);
+      if(seq===codeRequest)$('teamCodeHelp').textContent='Код скопирован. Передайте его только сотруднику «'+staff.people.get(selectedPerson).name+'».';
+    }catch{
+      if(seq!==codeRequest)return;
+      const r=document.createRange();r.selectNodeContents($('teamCodeDigits'));
+      const s=getSelection();s.removeAllRanges();s.addRange(r);
+      $('teamCodeHelp').textContent='Код выделен. Нажмите Ctrl+C.';
+    }
+  };
   $('teamBack').onclick=()=>choosePerson('');
   $('teamSearch').oninput=()=>{$('teamTable').scrollTop=0;render()};
   $('teamTabs').onclick=e=>{const b=e.target.closest('button');if(b){filter=b.dataset.section;$('teamTable').scrollTop=0;render()}};
@@ -518,5 +562,5 @@ function teamGroups(items,marks,events,person){
     const title=(task.title+(person?' — '+person.name:'')).replace(/[\\/:*?"<>|]/g,'_');
     download(teamWorkbook([heads,...output],printSnapshot(true)),title+' — '+(person&&filter==='pending'?'Без отметки':label[filter])+'.xlsx');
   };
-  dlg.addEventListener('close',()=>{generation++;clearTimeout(timer);$('teamUrl').value='';});
+  dlg.addEventListener('close',()=>{hideCode();generation++;clearTimeout(timer);$('teamUrl').value='';});
 })();

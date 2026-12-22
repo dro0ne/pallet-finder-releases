@@ -92,3 +92,7 @@
 #teamPcState.failed{border-left-color:var(--red);color:var(--red)}
 #teamUrl{min-width:min(100%,260px)}
 #teamHosting button:disabled,.teams button:disabled{opacity:.55;cursor:default}
+#teamGetCode{margin-left:auto;color:var(--accent);background:var(--panel)}
+#teamCodeBox{border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
+#teamCodeDigits{color:var(--accent);font-size:21px;letter-spacing:1.5px;user-select:all;white-space:pre;font-variant-numeric:tabular-nums}
+#teamCodeHelp{color:var(--muted);font-size:14px;margin-top:4px}

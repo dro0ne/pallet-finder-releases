@@ -23,6 +23,12 @@ CREATE TABLE IF NOT EXISTS members(
     joined INTEGER NOT NULL, seen INTEGER, departed INTEGER
 );
 CREATE INDEX IF NOT EXISTS team_people ON members(task,joined);
+CREATE TABLE IF NOT EXISTS profile_codes(
+    profile TEXT PRIMARY KEY REFERENCES members(profile) ON DELETE CASCADE,
+    task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    prefix TEXT NOT NULL, sealed BLOB NOT NULL,
+    UNIQUE(task,prefix)
+);
 CREATE TABLE IF NOT EXISTS marks(
     id INTEGER PRIMARY KEY AUTOINCREMENT, task TEXT NOT NULL REFERENCES tasks ON DELETE CASCADE,
     pos INTEGER NOT NULL, at INTEGER NOT NULL, status TEXT NOT NULL,
@@ -67,6 +73,49 @@ def now_ms():
     return time.time_ns() // 1_000_000
 
 
+def profile_code(db, tid, profile):
+    """Issue codes lazily, including for participants from older versions."""
+    from team_check import _protect
+    row = db.execute('SELECT profile FROM members WHERE task=? AND profile=?',(tid,profile)).fetchone()
+    if not row:
+        raise Problem(404, 'Сотрудник не найден в этом задании.')
+    stored = db.execute('SELECT sealed FROM profile_codes WHERE task=? AND profile=?',(tid,profile)).fetchone()
+    if stored:
+        return {'code':_protect(stored['sealed'],False).decode('ascii')}
+    # Only the lookup prefix is visible in the table. The full value stays
+    # sealed to the current Windows user, outside task reports and exports.
+    while True:
+        code = f'{secrets.randbelow(10**10):010d}'
+        if not db.execute('SELECT 1 FROM profile_codes WHERE task=? AND prefix=?',(tid,code[:4])).fetchone():
+            break
+    db.execute('INSERT INTO profile_codes(task,profile,prefix,sealed) VALUES(?,?,?,?)',
+               (tid,profile,code[:4],_protect(code.encode('ascii'),True)))
+    return {'code':code}
+
+
+def resume(db, tid, code, now, failures):
+    from team_check import _protect
+    # A bad attempt rolls back the database transaction. Count failures
+    # outside that transaction, per task, while the SQLite writer lock is held.
+    recent = [t for t in failures.get(tid,()) if t > now-60000]
+    if len(recent) >= 8:
+        raise Problem(429,'Слишком много попыток. Подождите минуту и проверьте код.')
+    code = re.sub(r'[\s-]', '', code) if isinstance(code,str) else ''
+    if not re.fullmatch('[0-9]{10}',code):
+        raise Problem(400,'Введите 10 цифр кода профиля.')
+    entry = db.execute('SELECT profile,sealed FROM profile_codes WHERE task=? AND prefix=?',(tid,code[:4])).fetchone()
+    if not entry or not secrets.compare_digest(_protect(entry['sealed'],False),code.encode('ascii')):
+        failures[tid] = recent+[now]
+        raise Problem(403,'Код не подходит. Проверьте код и ссылку на задание у руководителя.')
+    # Rotate the session, preserving the original profile, name and entire log.
+    key = secrets.token_hex(32)
+    row = db.execute('UPDATE members SET session=?,seen=?,departed=NULL WHERE task=? AND profile=? RETURNING nick',
+                     (digest(key),now,tid,entry['profile'])).fetchone()
+    if not row:
+        raise Problem(403,'Код не подходит для этого задания.')
+    return {'session':key,'nick':row['nick']}
+
+
 def create(db, data, now):
     title = field(data.get('title'), 80)
     rows = data.get('items')
@@ -89,6 +138,7 @@ def create(db, data, now):
 
 class Store:
     def __init__(self, path=None):
+        self.failures = {}
         self.path = Path(path) if path else state_store.directory() / 'checks.sqlite3'
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path,timeout=10)) as db:
@@ -122,12 +172,20 @@ class Store:
                 raise Problem(404, 'Задание не найдено на этом ПК.')
             task = dict(row)
             active, link = task.pop('publication'), task.pop('link')
+            if cmd == 'profileCode':
+                if task['closed']:
+                    raise Problem(409, 'Задание завершено.')
+                return profile_code(db,tid,field(body.get('profile'),64))
             if cmd == 'delete':
                 if not task['closed']:
                     raise Problem(409, 'Сначала закройте ссылку.')
                 db.execute('DELETE FROM tasks WHERE id=?',(tid,))
+                self.failures.pop(tid,None)
                 return {'removed':True}
             if cmd in ('pause','close'):
+                if cmd == 'close':
+                    db.execute('DELETE FROM profile_codes WHERE task=?',(tid,))
+                    self.failures.pop(tid,None)
                 db.execute('UPDATE members SET departed=? WHERE task=? AND departed IS NULL',(now,tid))
                 db.execute('UPDATE tasks SET link=NULL,publication=NULL,closed=? WHERE id=?',
                            (task['closed'] or (now if cmd=='close' else None),tid))
@@ -153,7 +211,7 @@ class Store:
 
     def worker(self, body, publication):
         cmd = body.get('cmd')
-        if cmd not in ('read','register','leave','mark'):
+        if cmd not in ('read','register','leave','mark','myCode','resume'):
             raise Problem(403,'Действие недоступно.')
         if not publication or not token(body.get('link')):
             raise Problem(404, INVALID)
@@ -165,8 +223,14 @@ class Store:
                 raise Problem(404,INVALID)
             task = dict(row)
             tid = task['id']
+            if cmd == 'resume':
+                return resume(db,tid,body.get('code'),now,self.failures)
             if cmd == 'register':
                 nick = field(body.get('nick'),32)
+                if body.get('checkNick') is True:
+                    existing = db.execute('SELECT nick FROM members WHERE task=?',(tid,))
+                    if any(m['nick'].casefold()==nick.casefold() for m in existing):
+                        raise Problem(409, 'Этот ник уже есть. Если вы работали здесь, вернитесь по коду.')
                 if db.execute('SELECT count(*) FROM members WHERE task=?',(tid,)).fetchone()[0] >= 500:
                     raise Problem(409, 'Слишком много участников. Обратитесь к руководителю.')
                 key = secrets.token_hex(32)
@@ -176,8 +240,10 @@ class Store:
             member = db.execute('SELECT profile,nick,seen FROM members WHERE session=? AND task=? AND departed IS NULL',
                                 (digest(token(body.get('session'))),tid)).fetchone()
             if not member:
-                raise Problem(401,'Укажите ник заново.')
+                raise Problem(401,'Вход завершён. Чтобы продолжить в своём профиле, введите код.')
             profile = member['profile']
+            if cmd == 'myCode':
+                return profile_code(db,tid,profile)
             if cmd == 'leave':
                 db.execute('UPDATE members SET departed=? WHERE profile=?',(now,profile))
                 return {'ok':True}

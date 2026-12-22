@@ -236,7 +236,7 @@ class DesktopHost:
 
     def owner(self, body):
         cmd = body.get('cmd')
-        if cmd in ('list','create'):
+        if cmd in ('list','create','profileCode'):
             return self.store.owner(body)
         if cmd=='read':
             current = self.publisher

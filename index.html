@@ -125,8 +125,17 @@
           <div class="team-tools">
             <button type="button" class="button" id="teamBack">Все сотрудники</button>
             <strong id="teamWho"></strong><span id="teamPresence"></span>
+            <button type="button" class="button" id="teamGetCode" aria-expanded="false" aria-controls="teamCodeBox" hidden>Код для возврата</button>
           </div>
           <div id="teamHistoryInfo"></div>
+          <div id="teamCodeBox" hidden>
+            <div class="team-tools">
+              <strong id="teamCodeDigits" aria-label="Личный код"></strong>
+              <button type="button" id="teamCodeCopy" class="button" hidden>Скопировать код</button>
+              <button type="button" id="teamCodeHide" class="text-btn">Скрыть</button>
+            </div>
+            <div id="teamCodeHelp" role="status"></div>
+          </div>
         </div>
       </section>
       <div id="teamMeter"></div><div id="teamTabs"></div>

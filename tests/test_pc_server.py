@@ -1,3 +1,4 @@
+import sys
 import io
 import json
 from concurrent.futures import ThreadPoolExecutor
@@ -137,3 +138,103 @@ class LocalChecksTest(unittest.TestCase):
             self.assertNotIn('url',call('read',id=job['id'])['task'])
             self.assertIsNone(host.publisher)
             cloud.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == 'win32','Uses Windows profile protection')
+    def test_return_after_restart_reuses_profile_and_keeps_corrections(self):
+        session = self.enroll()
+        first = self.staff('mark',pos=0,prev=0,status='found',actual='7',session=session,note='С полки')['mark']
+        owner = self.db.owner(dict(cmd='read',id=self.id))
+        profile = owner['members'][0]['profile']
+        user_code = self.staff('myCode',session=session)['code']
+        self.assertRegex(user_code,r'^[0-9]{10}$')
+        self.assertEqual(self.db.owner(dict(cmd='profileCode',id=self.id,profile=profile))['code'],user_code)
+        self.assertNotIn(user_code,json.dumps(owner))
+        self.assertNotIn(user_code,json.dumps(self.staff('read',session=session)))
+        old_link = self.link
+        self.db = Store(self.file)
+        self.web = pc_server.EmployeePage(self.db)
+        self.link = self.db.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)['url'].split('#')[1]
+        with self.assertRaises(Problem):
+            self.staff('resume',code=user_code,link=old_link)
+        returned = self.staff('resume',code=user_code[:5]+' '+user_code[5:],nick='Подмена')
+        self.assertEqual(returned['nick'],'Саша')
+        current = returned['session']
+        self.assertNotEqual(current,session)
+        with self.assertRaises(Problem):
+            self.staff('read',session=session)
+        events = self.staff('read',session=current)['updates']
+        self.assertEqual((events[0]['mine'],events[0]['actual'],events[0]['note']),(1,'7','С полки'))
+        self.staff('mark',pos=0,prev=first['id'],status='missing',session=current)
+        report = self.db.owner(dict(cmd='read',id=self.id))
+        self.assertEqual(len(report['members']),1)
+        self.assertIsNone(report['members'][0]['departed'])
+        self.assertEqual(report['members'][0]['joined'],owner['members'][0]['joined'])
+        self.assertEqual([x['profile'] for x in report['updates']],[profile,profile])
+
+    @unittest.skipUnless(sys.platform == 'win32','Uses Windows profile protection')
+    def test_manager_can_help_an_existing_member_without_a_saved_code(self):
+        session=self.enroll()
+        self.staff('mark',pos=1,prev=0,status='found',session=session)
+        self.staff('leave',session=session)
+        # Re-open a file from 2.2.18. Nothing should rewrite old marks or old IDs.
+        with self.db.connect() as db:
+            db.execute('DROP TABLE profile_codes')
+        self.db=Store(self.file)
+        person=self.db.owner(dict(cmd='read',id=self.id))['members'][0]
+        request = dict(cmd='profileCode',id=self.id,profile=person['profile'])
+        code=self.db.owner(request)['code']
+        self.link=self.db.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)['url'].split('#')[1]
+        restored=self.staff('resume',code=code)['session']
+        self.assertEqual(self.staff('read',session=restored)['updates'][0]['mine'],1)
+        self.db.owner(dict(cmd='close',id=self.id))
+        with self.assertRaises(Problem):
+            self.db.owner(request)
+        with self.assertRaises(Problem):
+            self.staff('resume',code=code)
+        with self.db.connect(False) as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM profile_codes').fetchone()[0],0)
+
+    @unittest.skipUnless(sys.platform == 'win32','Uses Windows profile protection')
+    def test_same_name_kept_separate_and_wrong_assignment_denied(self):
+        first=self.enroll()
+        with self.assertRaises(Problem) as e:
+            self.staff('register',nick='сАшА',checkNick=True)
+        self.assertEqual(e.exception.status,409)
+        other=self.enroll()
+        code=self.staff('myCode',session=first)['code']
+        profile=self.db.owner(dict(cmd='read',id=self.id))['members'][0]['profile']
+        self.assertNotEqual(self.staff('myCode',session=other,profile=profile)['code'],code)
+        for cmd in ('profileCode','myCode'):
+            with self.assertRaises(Problem):
+                self.staff(cmd,profile=profile)
+        other_id,other_link=self.new_task()
+        with self.assertRaises(Problem):
+            self.db.owner(dict(cmd='profileCode',id=other_id,profile=profile))
+        with self.assertRaises(Problem):
+            self.staff('resume',code=code,link=other_link)
+        current=self.staff('resume',code=code)['session']
+        with self.assertRaises(Problem):
+            self.staff('mark',session=first,pos=1,status='found',prev=0)
+        self.staff('mark',session=current,pos=1,status='found',prev=0)
+        self.assertEqual(self.staff('read',session=other)['updates'][0]['mine'],0)
+        self.assertEqual(len(self.db.owner(dict(cmd='read',id=self.id))['members']),2)
+
+    @unittest.skipUnless(sys.platform == 'win32','Uses Windows profile protection')
+    def test_codes_are_private_and_failed_attempts_limited(self):
+        session=self.enroll()
+        with patch.object(pc_server.secrets,'randbelow',return_value=12345):
+            code=self.staff('myCode',session=session)['code']
+        self.assertEqual(code,'0000012345')
+        with self.db.connect(False) as db:
+            sealed=db.execute('SELECT sealed FROM profile_codes').fetchone()[0]
+            self.assertNotIn(code.encode(),sealed)
+        with patch('pc_checks.now_ms',return_value=100000):
+            for i in range(8):
+                with self.assertRaises(Problem) as e:
+                    self.staff('resume',code='0000012346')
+                self.assertEqual(e.exception.status,403)
+            with self.assertRaises(Problem) as e:
+                self.staff('resume',code=code)
+            self.assertEqual(e.exception.status,429)
+        with patch('pc_checks.now_ms',return_value=160001):
+            self.assertEqual(self.staff('resume',code=code)['nick'],'Саша')
