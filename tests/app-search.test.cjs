@@ -7,7 +7,11 @@ function app(bindEvents=false){
     if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:false,dataset:{},addEventListener(){},classList:{toggle(){}},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[],focus(){},scrollIntoView(){},insertAdjacentHTML(_,html){this.innerHTML+=html;}});
     return elements.get(id);
   };
-  const scope={SEED:{empty:true},Intl,TextEncoder,Blob,setTimeout:()=>0,clearTimeout(){},matchMedia:()=>({matches:true}),window:{},addEventListener(){},document:{getElementById:element,querySelector:element,querySelectorAll:()=>[],documentElement:{dataset:{theme:'dark'}}}};
+  const template=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  const filters=Array.from(template.matchAll(/data-filter="(\w+)"/g),([,kind])=>{
+    const button=element('filter-'+kind);button.dataset.filter=kind;return button;
+  });
+  const scope={SEED:{empty:true},Intl,TextEncoder,Blob,setTimeout:()=>0,clearTimeout(){},matchMedia:()=>({matches:true}),window:{},addEventListener(){},document:{getElementById:element,querySelector:element,querySelectorAll:selector=>selector==='.filter'?filters:[],documentElement:{dataset:{theme:'dark'}}}};
   vm.createContext(scope);
   for(const name of ['matching.js','reconcile.js','app.js']){
     let code=fs.readFileSync(path.join(__dirname,'..',name),'utf8');
@@ -142,7 +146,7 @@ test('main Excel sheet leads with equipment and store, preserving every pallet a
   const {run}=app();
   run(`search(['DEMO-SN-001','DEMO-SN-002','NO-SUCH-SERIAL'],true);download=blob=>globalThis.exported=blob;exportXlsx();`);
   const files=await workbookFiles(run('exported')),rows=sheetRows(files['xl/worksheets/sheet1.xml']);
-  assert.deepEqual(rows[0],['Серийник','Палет','Название оборудования','Магазин / ремонт','Сотрудник','Найдено / нет','Ячейка','Дубль']);
+  assert.deepEqual(rows[0],['Серийник','Палет','Название оборудования','Магазин / ремонт','Сотрудник','Найдено / нет','Ячейка','Раздел','Дубль']);
   assert.equal(rows.length,7);
   assert.deepEqual(rows.filter(r=>r[0]==='DEMO-SN-001').map(r=>[r[1],r[2],r[3],r[4],r[6]]),[
     ['2','Scanner','Перекрёсток\n11CT0001\nStore A','A:B','B2'],
@@ -155,8 +159,8 @@ test('main Excel sheet leads with equipment and store, preserving every pallet a
   assert.equal(missing[3],'Не определено');assert.match(missing[5],/^Не найден/);
   assert.equal(missing[1],'');assert.equal(missing[6],'');
   assert.match(files['xl/workbook.xml'],/name="Подробности"/);
-  assert.match(files['xl/worksheets/sheet1.xml'],/<autoFilter ref="A1:H7"/);
-  assert.match(files['xl/worksheets/sheet2.xml'],/<autoFilter ref="A1:T7"/);
+  assert.match(files['xl/worksheets/sheet1.xml'],/<autoFilter ref="A1:I7"/);
+  assert.match(files['xl/worksheets/sheet2.xml'],/<autoFilter ref="A1:U7"/);
   assert.match(files['xl/styles.xml'],/wrapText="1"/);
 });
 
@@ -357,40 +361,49 @@ test('duplicate preview lists exact source cells, escapes notes and skips missin
   assert.equal(element('duplicateEmpty').textContent,'Дублей нет.');
 });
 
-test('preview agrees with Excel, keeps the checked batch and leaves the active journal filter alone',async()=>{
-  const {run,element}=app();
-  element('duplicateDialog').showModal=()=>{};
+test('duplicate filter counts the Excel markers and supports search, snapshots and switching back',async()=>{
+  const {run,element}=app(true);
   run(`search(['DEMO-SN-001','DEMO-SN-001','UNIQUE','MISSING','MISSING'],true);
-    $('batchInput').value='changed';activeFilter='missing';renderTable();
-    download=blob=>globalThis.exported=blob;exportXlsx();showDuplicates('result')`);
+    $('batchInput').value='changed';download=blob=>globalThis.exported=blob;`);
+  element('filter-duplicates').onclick();
+  run('exportXlsx()');
   const files=await workbookFiles(run('exported'));
   const marked=sheetRows(files['xl/worksheets/sheet1.xml']).slice(1).filter(r=>r.at(-1)==='Дубль');
-  assert.equal(run('duplicateView.rows.filter(r=>r.duplicate).length'),marked.length);
-  assert.equal(run('duplicateView.groups.length'),2);
-  assert.doesNotMatch(element('duplicateRows').innerHTML,/UNIQUE/);
-  assert.match(element('duplicateRows').innerHTML,/позиция 2/);
-  run("$('duplicateSearch').value='miss';filterDuplicates()");
-  assert.equal(run('duplicateView.rows.length'),2);
-  assert.equal(run('activeFilter'),'missing');
+  assert.equal(element('duplicateCount').textContent,String(marked.length));
+  assert.equal(run('tableRows.length'),marked.length);
+  assert.ok(run('tableRows.every(row=>row.duplicate&&row.primary)'));
+  assert.doesNotMatch(element('resultsBody').innerHTML,/UNIQUE/);
+  assert.match(element('resultsBody').innerHTML,/позиция 2/);
+  run("$('resultSearch').value='miss';renderTable();applyWorkspace(workspaceState());renderTable()");
+  assert.equal(run('tableRows.length'),1);
+  assert.equal(run('activeFilter'),'duplicates');
   assert.equal(run('scopedResults().length'),3);
+  element('filter-all').onclick();
+  assert.equal(run('activeFilter'),'all');
+  run("$('resultSearch').value='';renderTable()");
+  assert.match(element('resultsBody').innerHTML,/UNIQUE/);
 });
 
-test('duplicate preview pages long groups, resets on search and groups leading-zero suggestions with exact matches',()=>{
-  const {run,element}=app();
-  element('duplicateDialog').showModal=()=>{};
-  run("search(Array(65).fill('MISSING'),true);showDuplicates('result');showDuplicatePage(1)");
-  assert.equal(element('duplicatePage').textContent,'2 / 2');
-  assert.equal(element('duplicateRows').innerHTML.match(/<tr>/g).length,5);
-  run("$('duplicateSearch').value='zzz';filterDuplicates()");
-  assert.equal(element('duplicateTable').hidden,true);
-  run("$('duplicateSearch').value='';filterDuplicates()");
-  assert.equal(element('duplicatePage').textContent,'1 / 2');
+test('duplicate filter pages long lists and keeps exact original for leading-zero matches',()=>{
+  const {run,element}=app(true);
+  run("search(Array(65).fill('MISSING'),true)");
+  element('filter-duplicates').onclick();
+  assert.equal(element('duplicateCount').textContent,'64');
+  assert.equal(element('pageLabel').textContent,'1 / 2');
+  run('appendTableRows()');
+  assert.equal(run('tableLoaded'),64);
+  run("$('resultSearch').value='zzz';renderTable()");
+  assert.equal(element('historyEmpty').hidden,false);
   run(`base=parseBase({name:'Base',sheet:'A',rows:{1:{1:'SN'},2:{1:'12345678'},3:{0:'ПАЛЕТА 2'}}});
-    search(['0012345678','12345678'],true);showDuplicates('result')`);
-  assert.equal(run('duplicateView.groups.length'),1);
-  assert.equal(run('duplicateView.rows.length'),2);
-  assert.equal(run('duplicateView.rows[0].result.query'),'12345678');
-  assert.match(element('duplicateRows').innerHTML,/Возможный дубль/);
+    search(['0012345678','12345678'],true)`);
+  element('filter-duplicates').onclick();
+  assert.equal(run('tableRows.length'),1);
+  assert.equal(run('tableRows[0].primary.result.query'),'12345678');
+  assert.match(element('resultsBody').innerHTML,/Возможный дубль/);
+  run("search(['12345678'],true)");
+  element('filter-duplicates').onclick();
+  assert.equal(element('duplicateCount').textContent,'0');
+  assert.equal(run('tableRows.length'),0);
 });
 
 test('all duplicate buttons open their own comparison and close without leaving old rows',()=>{
@@ -399,7 +412,7 @@ test('all duplicate buttons open their own comparison and close without leaving 
   dialog.showModal=()=>{dialog.open=true;};
   run('baseUI()');
   const template=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
-  for(const [source,count] of [['base',2],['incoming',2],['result',4]]) {
+  for(const [source,count] of [['base',2],['incoming',2]]) {
     const id=source+'Duplicates';
     assert.ok(template.includes('id="'+id+'"'));
     assert.equal(element(id).disabled,false);
@@ -412,5 +425,82 @@ test('all duplicate buttons open their own comparison and close without leaving 
     dialog.open=false;dialog.onclose();
     assert.equal(run('duplicateView'),null);
     assert.equal(element('duplicateRows').innerHTML,'');
+  }
+});
+
+test('duplicates use the journal pallet, serial and network highlights in each view',()=>{
+  const {run,element}=app(true);
+  element('duplicateDialog').showModal=()=>{};
+  const show=source=>{
+    if(source==='result'){element('filter-duplicates').onclick();return element('resultsBody').innerHTML;}
+    element(source+'Duplicates').onclick();return element('duplicateRows').innerHTML;
+  };
+  const baseRows=show('base');
+  assert.match(baseRows,/<code class="duplicate-serial">DEMO-SN-001<\/code>/);
+  assert.match(baseRows,/class="pallet-tag">Палета 2.*class="source-cell">Ячейка B2/s);
+  assert.doesNotMatch(baseRows,/network-tag/);
+  run(`setIncomingSource({entries:[
+    {query:'DEMO-SN-001',sap:'11CT0001',cell:'D3'},
+    {query:'DEMO-SN-001',sap:'13CT0001',cell:'D4'},
+    {query:'DEMO-SN-001',sap:'X0URSM2M',cell:'D5'},
+    {query:'DEMO-SN-001',sap:'<code>',network:'Чижик',cell:'D6'},
+    {query:'DEMO-SN-001',network:'<img>',cell:'D7'}
+  ]});runIncoming()`);
+  for(const rows of [show('incoming'),show('result')]){
+    for(const kind of ['perek','five','repair','chizhik']){
+      assert.ok(rows.includes('class="network-tag '+kind+'"'));
+      assert.ok(rows.includes('class="sap-cell '+kind+'"'));
+    }
+    assert.match(rows,/(Ячейка|Список:) D4/);
+    assert.match(rows,/&lt;img&gt;/);
+    assert.doesNotMatch(rows,/<img>|<code>/);
+  }
+  assert.doesNotMatch(show('incoming'),/pallet-tag/);
+  assert.match(show('result'),/class="pallet-tag">Палета 8/);
+});
+
+test('duplicate comparisons mark only the differing characters and warn about unassigned pallets',()=>{
+  const {run,element}=app(true);
+  element('duplicateDialog').showModal=()=>{};
+  run(`base=parseBase({name:'A',sheet:'B',rows:{1:{1:'SN'},2:{1:'TSD3003'},3:{0:'ПАЛЕТА 12'},4:{1:'TSD3003'}}});
+    search(['TSD3008','TSD3008'],true)`);
+  element('filter-duplicates').onclick();
+  const html=element('resultsBody').innerHTML;
+  assert.match(html,/class="near-row"/);
+  assert.match(html,/TSD300<mark class="diff-char">8<\/mark>/);
+  assert.match(html,/TSD300<mark class="diff-char">3<\/mark>/);
+  assert.match(html,/class="pallet-tag suggested">Возможно: Палета 12/);
+  assert.match(html,/class="pallet-tag suggested">Не указана/);
+  assert.doesNotMatch(html,/class="pallet-tag">Палета 12/);
+});
+
+test('Excel opens on the selected section, retaining all rows and both independent filters',async()=>{
+  const {run,element}=app(true);
+  run(`search(['DEMO-SN-001','DEMO-SN-002','DEMO-SN-002','DEMO-SN-009','NO-SUCH-SERIAL'],true);
+    download=blob=>globalThis.exported=blob;`);
+  const filters={all:[],found:['Найдены'],similar:['Похожие'],review:['Похожие','Проверить'],missing:['Не найдены'],duplicates:['Дубль']};
+  let baseline;
+  for(const [key,labels] of Object.entries(filters)){
+    element('filter-'+key).onclick();
+    run('exportXlsx()');
+    const files=await workbookFiles(run('exported'));
+    for(const [sheet,columns] of [[1,9],[2,21]]){
+      const xml=files['xl/worksheets/sheet'+sheet+'.xml'],rows=sheetRows(xml);
+      assert.deepEqual(rows[0].slice(-2),['Раздел','Дубль']);
+      const current=rows.slice(1).map(row=>[row[0],...row.slice(-2)]);
+      baseline??=current;
+      assert.deepEqual(current,baseline);
+      const column=key==='duplicates'?columns-1:columns-2;
+      if(key==='all')assert.doesNotMatch(xml,/filterColumn|hidden="1"|filterMode/);
+      else {
+        assert.ok(xml.includes('<filterColumn colId="'+column+'">'));
+        assert.deepEqual(Array.from(xml.matchAll(/<filter val="([^"]+)"\/>/g),m=>m[1]),labels);
+      }
+      const hidden=Array.from(xml.matchAll(/<row\b([^>]*)>/g),m=>m[1].includes('hidden="1"'));
+      assert.equal(hidden[0],false);
+      assert.ok(hidden.slice(1).includes(false));
+      rows.slice(1).forEach((row,i)=>assert.equal(hidden[i+1],key!=='all'&&!labels.includes(row[column])));
+      if(key==='duplicates')assert.equal(hidden.slice(1).filter(h=>!h).length,run('tableRows.length'));
+    }
   }
 });
