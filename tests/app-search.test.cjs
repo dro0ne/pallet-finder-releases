@@ -591,3 +591,126 @@ test('large groups load comparisons in batches and page anchors count only actua
   assert.equal(wrap.scrollTop,0);
   assert.equal(element('pageLabel').textContent,'1 / 2');
 });
+
+test('A4 checklist keeps a single serial and signs the store with its network, code and notes',async()=>{
+  const {run}=app();
+  run(`base=parseBase({name:'Stock',sheet:'A',rows:{1:{1:'SN'},2:{0:'Принтер HP',1:'DEMO000777'},3:{0:'ПАЛЕТА 15'}}});
+    setIncomingSource({entries:[
+      {query:'DEMO000777',sap:'13CT0007',cell:'C57',note:'Магазин у вокзала'},
+      {query:'DEMO000777',sap:'13CT0007',cell:'C58',note:'Магазин у вокзала'}]});
+    runIncoming();download=blob=>globalThis.exported=blob;exportXlsx()`);
+  const files=await workbookFiles(run('exported'));
+  const xml=files['xl/worksheets/sheet4.xml'],book=files['xl/workbook.xml'];
+  assert.match(book,/name="Для печати"/);
+  assert.match(book,/_xlnm.Print_Titles" localSheetId="2">'Для печати'!\$1:\$1/);
+  assert.match(book,/_xlnm.Print_Area" localSheetId="2">'Для печати'!\$A\$1:\$E\$2/);
+  assert.match(xml,/paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/);
+  assert.deepEqual(sheetRows(xml),[
+    ['Серийный номер','✓','Палета','Оборудование','Магазин / ремонт'],
+    ['DEMO000777','','15','Принтер HP','Пятёрочка\n13CT0007\nМагазин у вокзала']
+  ]);
+  assert.equal(sheetRows(files['xl/worksheets/sheet1.xml']).length,3);
+});
+
+test('paper checklist sorts numerically, keeps alternative pallets together, and follows filter',async()=>{
+  const {run,element}=app(true);
+  run(`base=parseBase({name:'Stock',sheet:'A',rows:{1:{1:'SN'},2:{0:'HP',1:'ABC12345'},3:{0:'ПАЛЕТА 23'},
+    4:{0:'HP',1:'ABC12345'},5:{0:'HP',1:'ABC12345'},6:{0:'ПАЛЕТА 15'},7:{0:'Cisco',1:'00001234'},8:{0:'ПАЛЕТА 3'}}});
+    setIncomingSource({entries:[{query:'ABC12345',sap:'11CT34',note:'Место А'},{query:'ABC12345',network:'Чижик',sap:'X0001',note:'Место Б'}]});
+    search(['ABC12345','ABC12345','00001234','NO-MATCH'],true);download=blob=>globalThis.exported=blob;exportXlsx()`);
+  const files=await workbookFiles(run('exported'));
+  const xml=files['xl/worksheets/sheet4.xml'],rows=sheetRows(xml);
+  assert.deepEqual(rows.slice(1).map(row=>row[0]),['00001234','ABC12345','NO-MATCH']);
+  assert.equal(rows[2][2],'15 / 23\nПроверить');
+  assert.match(xml,/r="C3" s="10"/);
+  assert.match(rows[2][4],/Перекрёсток\n11CT34\nМесто А/);
+  assert.match(rows[2][4],/Чижик\nX0001\nМесто Б/);
+  assert.equal(rows[3][2],'Не найден');
+  assert.match(files['xl/workbook.xml'],/_xlnm.Print_Titles" localSheetId="3"/);
+  element('filter-duplicates').onclick();
+  run('exportXlsx()');
+  const filtered=await workbookFiles(run('exported'));
+  assert.deepEqual(sheetRows(filtered['xl/worksheets/sheet4.xml']),[rows[0],rows[2]]);
+});
+
+test('paper checklist keeps possible matches distinct and avoids guessing an unknown network',async()=>{
+  const {run}=app();
+  run(`setIncomingSource({entries:[{query:'DEMO-SN-002',sap:'X0URSM2M'},{query:'00DEMO-SN-002',sap:'UNRESOLVED',note:'A & B'}]});
+    runIncoming();download=blob=>globalThis.exported=blob;exportXlsx()`);
+  const rows=sheetRows((await workbookFiles(run('exported')))['xl/worksheets/sheet4.xml']);
+  assert.equal(rows.length,3);
+  assert.equal(rows.find(r=>r[0]==='DEMO-SN-002')[4],'Ремонт\nX0URSM2M');
+  const near=rows.find(r=>r[0]==='00DEMO-SN-002');
+  assert.equal(near[2],'Возможно\n2');
+  assert.match(near[3],/В базе: DEMO-SN-002/);
+  assert.equal(near[4],'Сеть не указана\nUNRESOLVED\nA & B');
+});
+
+test('reconciliation separates input copies from Excel markers and records every original position',async()=>{
+  const {run,element}=app();
+  run(`search(['DEMO-SN-001','DEMO-SN-001','DEMO-SN-001','MISSING'],true);
+    $('batchInput').value='changed';download=blob=>globalThis.exported=blob;exportXlsx()`);
+  assert.equal(element('printTotal').textContent,'Для печати: 2');
+  assert.match(element('issueTotal').textContent,/Разные палеты: 1 · Не найдены: 1/);
+  assert.match(element('countDetails').innerHTML,/Вхождений на номер: 3/);
+  assert.match(element('countDetails').innerHTML,/Повторы ручного списка: 2/);
+  assert.equal(element('duplicateCount').textContent,'5');
+  const files=await workbookFiles(run('exported'));
+  assert.match(files['xl/workbook.xml'],/name="Сводка".*name="Проверка"/s);
+  const summary=files['xl/worksheets/sheet5.xml'];
+  assert.match(summary,/Потеряно номеров.*?<v>0<\/v>/s);
+  assert.match(summary,/2 \/ 8/);
+  const audit=files['xl/worksheets/sheet6.xml'];
+  assert.match(audit,/autoFilter ref="A1:G5"/);
+  assert.equal((audit.match(/<hyperlink ref=/g)||[]).length,4);
+  assert.equal((audit.match(/location="'Для печати'!A2"/g)||[]).length,3);
+  assert.equal((audit.match(/>Повтор<\/t>/g)||[]).length,2);
+  assert.doesNotMatch(audit,/changed/);
+});
+
+test('filter exclusions are accounted for separately from actual losses on paper',async()=>{
+  const {run,element}=app(true);
+  run(`search(['DEMO-SN-001','DEMO-SN-002','MISSING'],true);download=blob=>globalThis.exported=blob;`);
+  element('filter-missing').onclick();
+  run('exportXlsx()');
+  assert.equal(element('coverage').textContent,'Вне фильтра: 2');
+  assert.equal(element('printTotal').textContent,'Для печати: 1');
+  const files=await workbookFiles(run('exported'));
+  const audit=files['xl/worksheets/sheet6.xml'];
+  assert.equal((audit.match(/>Вне фильтра<\/t>/g)||[]).length,2);
+  assert.equal((audit.match(/<hyperlink ref=/g)||[]).length,1);
+  assert.match(audit,/ref="E4" location="'Для печати'!A2"/);
+  assert.equal(run("reconciliationSummary(resultQueries,orderedRows(scopedResults()),'missing',[]).lost"),1);
+  assert.equal(run("reconciliationSummary(resultQueries,orderedRows(scopedResults()),'all',[]).lost"),3);
+});
+
+test('independent file check catches same-size substitutions, repeats and empty serials',()=>{
+  const {run}=app();
+  run(`const expected=['00123','00123','A-2','CCC'];
+    const inputRows={1:{0:'Серийный номер'},2:{0:'SN: 00123'},3:{0:'a-2'},4:{0:'ccc'}}`);
+  assert.equal(run('checkPrintedSerials(expected,inputRows).issues.length'),0);
+  run("inputRows[2][0]='123';");
+  assert.equal(run('checkPrintedSerials(expected,inputRows).issues.length'),2);
+  assert.equal(run('checkPrintedSerials(expected,inputRows).actual'),3);
+  assert.match(run('JSON.stringify(checkPrintedSerials(expected,inputRows).issues)'),/Позиции: 1, 2/);
+  run("inputRows[2][0]='CCC';inputRows[5]={2:'Палета'}");
+  assert.match(run('JSON.stringify(checkPrintedSerials(expected,inputRows).issues)'),/Повтор строки 2/);
+  assert.equal(run('checkPrintedSerials(expected,inputRows).issues.length'),3);
+  assert.throws(()=>run('checkPrintedSerials(expected,{})'),/заголовок/);
+  assert.equal(run("checkPrintedSerials(expected,{1:{0:'SN'},2:{0:'A-2'}},new Set(['A-2'])).issues.length"),0);
+});
+
+test('all 555 positions map to 536 paper rows, also after restoring the checked list',async()=>{
+  const {run,element}=app();
+  run(`const items=Array.from({length:536},(_,i)=>'CHECK'+i);
+    search([...items,...items.slice(0,19)],true);applyWorkspace(workspaceState());renderTable();
+    download=blob=>globalThis.exported=blob;exportXlsx()`);
+  assert.equal(element('resultScope').textContent,'555 позиций − 19 повторов = 536 уникальных номеров');
+  assert.equal(element('coverage').textContent,'Все номера учтены');
+  const files=await workbookFiles(run('exported'));
+  assert.equal(sheetRows(files['xl/worksheets/sheet4.xml']).length,537);
+  const links=Array.from(files['xl/worksheets/sheet6.xml'].matchAll(/location="'Для печати'!A(\d+)"/g),m=>m[1]);
+  assert.equal(links.length,555);
+  assert.equal(new Set(links).size,536);
+  assert.deepEqual(links.slice(-19),links.slice(0,19));
+});

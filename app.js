@@ -449,10 +449,92 @@ function matchesSearch(r,q,record,notice) {
     ...matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])]
     .join(' ').toLocaleLowerCase().includes(q);
 }
+// Count input positions separately from the additional rows created by reconciliation.
+function reconciliationSummary(queries,rows,filter,checklist) {
+  const sources=new Map(),totals={batch:0,store:0,base:0,variant:0};
+  for(const query of queries){
+    const key=normalize(query);
+    if(!sources.has(key))sources.set(key,{query,count:0,places:new Set(),matches:false,possible:false,unassigned:false});
+    sources.get(key).count++;
+  }
+  const eligible=new Set(),exported=new Set();
+  for(const row of rows){
+    if(row.duplicate)totals[row.repeatSource||'variant']++;
+    const entry=sources.get(row.key);
+    if(!entry)continue;
+    exported.add(row.key);
+    if(inPrintSection(row,filter))eligible.add(row.key);
+    if(row.record){
+      entry.matches=true;
+      entry.possible ||= row.result.fuzzy||row.result.relaxed;
+      if(Number.isFinite(row.record.pallet))entry.places.add(row.record.pallet);
+      else entry.unassigned=true;
+    }
+  }
+  const printed=checklist?new Set(checklist.map(item=>item.key)):eligible;
+  const frequency=new Map(),issues=[];
+  let multi=0,missing=0,outside=0,lost=0;
+  for(const [key,item] of sources){
+    frequency.set(item.count,(frequency.get(item.count)||0)+1);
+    const omitted=!exported.has(key)||(eligible.has(key)&&!printed.has(key));
+    if(omitted)lost++;
+    else if(!eligible.has(key))outside++;
+    const places=[...item.places].sort((a,b)=>a-b);
+    let issue='';
+    if(omitted)issue='Нет в выгрузке';
+    else if(!item.matches){missing++;issue='Не найден в базе';}
+    else if(item.possible)issue='Возможное совпадение';
+    else if(places.length>1){multi++;issue='Разные палеты';}
+    else if(item.unassigned)issue='Палета не указана';
+    if(issue)issues.push([item.query,places.join(' / ')||'—',issue+(printed.has(key)?' · в печати':omitted?'':' · вне фильтра')]);
+  }
+  const total=queries.length,unique=sources.size,extra=total-unique;
+  const duplicateCount=totals.batch+totals.store+totals.base+totals.variant;
+  const plural=new Intl.PluralRules('ru');
+  const amount=(n,one,few,many)=>format(n)+' '+({one,few,many}[plural.select(n)]||many);
+  const positions=n=>amount(n,'позиция','позиции','позиций');
+  const formula=positions(total)+' − '+amount(extra,'повтор','повтора','повторов')+' = '+
+    amount(unique,'уникальный номер','уникальных номера','уникальных номеров');
+  const details=[
+    ['Позиций в сверке',total,resultQueries?'Все позиции проверенного списка, включая повторы.':'Записи текущего журнала, включая повторные строки магазинов.'],
+    ...[...frequency].sort(([a],[b])=>a-b).map(([n,count])=>[
+      n===1?'Встречаются один раз':n===2?'Встречаются дважды':`Вхождений на номер: ${format(n)}`,
+      count,`${format(count)} × ${format(n)} = ${positions(count*n)} в сверке.`
+    ]),
+    ['Повторных позиций',extra,'У каждого номера учитываем первое вхождение. Остальные объединяем с ним.'],
+    ['Уникальных номеров',unique,formula+'.'],
+    ['Вне фильтра',outside,`Выбран раздел «${sectionLabels[filter]}». Поиск по таблице не влияет на печать.`],
+    ['Строк для печати',printed.size,'Один серийный номер занимает одну строку. Все его палеты и магазины указаны вместе.'],
+    ['Потеряно номеров',lost,lost?'Проверьте список и результаты выгрузки.':'Все номера учтены. Объединённые повторы и фильтр не считаются потерями.'],
+    ['Разные палеты',multi,'По всей сверке. Проверьте фактическое местонахождение оборудования.'],
+    ['Не найдены в базе',missing,'По всей сверке. В разделе «Все» эти номера остаются на листе «Для печати».'],
+    ['Строк в «Дублях»',duplicateCount,`Повторы ручного списка: ${totals.batch}. Повторы магазинов: ${totals.store}. Повторы в базе: ${totals.base}. Другие варианты совпадений: ${totals.variant}.`],
+    ['Строк в результатах',rows.length,'Включены все варианты из базы и списка магазинов. Число «Дубли» не нужно вычитать из исходного списка.']
+  ];
+  return {formula,details,issues,total,unique,extra,printed:printed.size,outside,lost,multi,missing};
+}
+const countTable=(headers,rows)=>`<table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+function renderReconciliation(summary) {
+  $('verificationResult').textContent='';
+  $('countReport').hidden=!summary.total;
+  if(!summary.total){$('countReport').open=false;$('countDetails').innerHTML='';return;}
+  $('resultScope').textContent=summary.formula;
+  $('printTotal').textContent=`Для печати: ${format(summary.printed)}`;
+  $('issueTotal').textContent=`Разные палеты: ${format(summary.multi)} · Не найдены: ${format(summary.missing)}`;
+  $('coverage').textContent=summary.lost?`Не учтено: ${format(summary.lost)}`:summary.outside?`Вне фильтра: ${format(summary.outside)}`:'Все номера учтены';
+  $('coverage').classList.toggle('count-error',!!summary.lost);
+
+  $('countDetails').innerHTML=countTable(['Показатель','Кол-во','Как посчитано'],summary.details)+
+    (summary.issues.length?countTable(['Серийный номер','Палеты','Что проверить'],summary.issues):'');
+}
+function inPrintSection(row,filter) {
+  return filter==='duplicates'?row.duplicate:sectionMatches(row.result,filter);
+}
+
 function renderTable() {
   const selected=scopedResults();
   const report=resultQueries?batchSummary(batchSource||resultQueries):null;
-  $('resultScope').textContent=report?`Позиций в списке: ${format(report.total)} · уникальных номеров: ${format(report.unique)} · повторных позиций: ${format(report.duplicates.length)}`:'Каждый серийник с его местом хранения';
+  $('resultScope').textContent='Каждый серийник с его местом хранения';
   $('showAllResults').hidden=!resultQueries;
   $('showAllResults').textContent=`Весь журнал (${format(results.length)})`;
   for(const field of Object.keys(fieldTitles))$('heading_'+field).textContent=incoming?.config?.titles?.[field]||fieldTitles[field];
@@ -464,6 +546,7 @@ function renderTable() {
   const expanded=expandResultRows(ordered,report?.duplicates||[]);
   const repeats=expanded.filter(row=>row.duplicate);
   $('duplicateCount').textContent=format(repeats.length);
+  renderReconciliation(reconciliationSummary(sourceQueries(selected),expanded,activeFilter));
   for(const button of document.querySelectorAll('.filter')){
     const active=button.dataset.filter===activeFilter;
     button.classList.toggle('active',active);
@@ -504,9 +587,11 @@ function scopedResults() {
 }
 function renderBatchResult() {
   const checked=scopedResults(),counts={found:0,review:0,missing:0};checked.forEach(r=>counts[r.kind]++);
-  const report=batchSummary(batchSource||resultQueries||checked.map(r=>r.query)),byKey=new Map(checked.map(r=>[normalize(r.query),r]));
+  const original=batchSource||resultQueries||checked.map(r=>r.query);
+  const report=batchSummary(original),byKey=new Map(checked.map(r=>[normalize(r.query),r]));
+  const skipped=original.filter(q=>!byKey.has(normalize(q))).length;
   const duplicates=report.duplicates.length?`<details class="batch-duplicates" open><summary>Повторные позиции: ${format(report.duplicates.length)} — показать отдельно</summary><p>Эти позиции учтены вместе с первым вхождением того же номера. Регистр, пробелы и префикс SN при сравнении не учитываются.</p><div class="batch-duplicate-table"><table><thead><tr><th>№ позиции</th><th>Серийный номер</th><th>Первое вхождение</th><th>Результат</th></tr></thead><tbody>${report.duplicates.map(d=>`<tr><td>${d.position}</td><td class="serial">${esc(d.query)}</td><td>№ ${d.firstPosition}<span class="dim">${esc(d.firstQuery)}</span></td><td>${esc(byKey.get(normalize(d.query))?.reason||'Проверен вместе с первым вхождением')}</td></tr>`).join('')}</tbody></table></div></details>`:'';
-  $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status">Все позиции учтены</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(report.total)}</div><h3>Позиций обработано</h3><p class="batch-accounting">Уникальных номеров: <b>${format(report.unique)}</b> · Повторных позиций: <b>${format(report.duplicates.length)}</b> · Пропущено: <b>0</b></p><p class="result-message">Итог по ${format(checked.length)} уникальным номерам:</p><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div>${duplicates}<p class="result-message">Чтобы в Excel осталась одна строка на номер, снимите галочку «Дубль» в фильтре последнего столбца.${report.duplicates.length?' Повторные позиции показаны отдельно здесь и на листе Excel «Повторы списка».':''} Предыдущие результаты доступны по кнопке «Весь журнал».</p></div>`;
+  $('resultCard').innerHTML=`<div class="result-content"><div class="result-top"><div class="eyebrow">ПОИСК ПО СПИСКУ</div><span class="status${skipped?' review':''}">${skipped?'Есть пропуски':'Все позиции учтены'}</span></div><div class="pallet-number" style="font-size:48px;margin-top:24px">${format(report.total)}</div><h3>Позиций обработано</h3><p class="batch-accounting">Уникальных номеров: <b>${format(report.unique)}</b> · Повторных позиций: <b>${format(report.duplicates.length)}</b> · Пропущено: <b>${format(skipped)}</b></p><p class="result-message">Итог по ${format(checked.length)} уникальным номерам:</p><div class="result-details"><div><span>Найдены</span><b style="color:var(--accent)">${format(counts.found)}</b></div><div><span>Нужно проверить</span><b style="color:var(--warn)">${format(counts.review)}</b></div><div><span>Не найдены</span><b style="color:var(--red)">${format(counts.missing)}</b></div></div>${duplicates}<p class="result-message">На листе «Для печати» каждый номер указан один раз. Подсчёт и причины расхождений — на листе «Сводка».${report.duplicates.length?' Повторные позиции показаны отдельно здесь и на листе Excel «Повторы списка».':''} Предыдущие результаты доступны по кнопке «Весь журнал».</p></div>`;
 }
 function batchSummary(queries) {
   const first=new Map(),duplicates=[];
@@ -776,7 +861,7 @@ function expandResultRows(ordered,repeats) {
     const main={...row,record:records[0],result:{...row.result,input:contexts[0].input}};
     output.push(main);
     for(const item of byKey.get(key)||[]){
-      output.push({...main,result:{...main.result,query:item.query},duplicate:true,notice:`Повтор в ручном списке · позиция ${item.position}`});
+      output.push({...main,result:{...main.result,query:item.query},duplicate:true,repeatSource:'batch',notice:`Повтор в ручном списке · позиция ${item.position}`});
     }
     byKey.delete(key);
     if(records.length>1) {
@@ -784,17 +869,215 @@ function expandResultRows(ordered,repeats) {
       const shown=seenRecords.get(key);
       if(!shown.has(record)){
         shown.add(record);
-        for(const extra of records.slice(1))output.push({...main,record:extra,duplicate:true,notice:'Повтор в базе палет'});
+        for(const extra of records.slice(1))output.push({...main,record:extra,duplicate:true,repeatSource:'base',notice:'Повтор в базе палет'});
       }
     }
     if(contexts.length>1&&!seenInputs.has(contexts)){
       seenInputs.add(contexts);
       for(const {input,result} of contexts.slice(1)){
-        output.push({...main,result:{...result,input},duplicate:true,notice:'Повтор в списке магазинов'});
+        output.push({...main,result:{...result,input},duplicate:true,repeatSource:'store',notice:'Повтор в списке магазинов'});
       }
     }
   }
   return output;
+}
+
+// The paper checklist groups only identical serials. Suggested matches stay separate.
+function paperRows(rows,filter) {
+  const groups=groupOccurrences(rows,row=>row.key);
+  const items=[];
+  for(const group of groups) {
+    if(!group.some(row=>inPrintSection(row,filter)))continue;
+    const first=group[0].result;
+    const pallets=new Set(),models=new Set(),locations=new Map(),suggestions=new Set();
+    let unassigned=false;
+    for(const {record,result} of group) {
+      if(Number.isFinite(record?.pallet))pallets.add(record.pallet);
+      else if(record)unassigned=true;
+      if(record?.difference||result.relaxed&&record)suggestions.add(record.serial);
+      const input=result.input;
+      const model=record?.model&&record.model!=='Наименование не указано'?record.model:input?.name;
+      if(model)models.add(model.trim());
+      if(!input)continue;
+      const info=Reconcile.networkInfo(input);
+      const network=info.name||'Сеть не указана';
+      const sap=(input.sap||'').trim(),note=(input.note||'').trim();
+      const status=!info.name&&/^(не найден|СПИС|ПРОД)$/iu.test(sap);
+      const label=status?'Статус: '+sap:sap&&sap!==network?network+'\n'+sap:network;
+      if(!locations.has(label))locations.set(label,new Set());
+      if(note&&note!==network&&note!==sap)locations.get(label).add(note);
+    }
+    const numbers=[...pallets].sort((a,b)=>a-b);
+    const warning=first.fuzzy||first.relaxed||numbers.length>1||unassigned;
+    let place=numbers.length?numbers.join(' / '):unassigned?'Без палеты':'Не найден';
+    if(numbers.length&&unassigned)place+='\n+ без палеты';
+    if(first.fuzzy||first.relaxed)place='Возможно\n'+place;
+    else if(numbers.length>1||numbers.length&&unassigned)place+='\nПроверить';
+    let device=[...models].join('\n')||'—';
+    if(suggestions.size)device+='\nВ базе: '+[...suggestions].join(', ');
+    const stores=[...locations].map(([label,notes])=>[label,...notes].join('\n')).join('\n\n');
+    items.push({key:group[0].key,order:numbers[0]??Infinity,warning,values:[first.query,'',place,device,stores||'Нет данных']});
+  }
+  return items.sort((a,b)=>a.order-b.order);
+}
+
+function sourceQueries(selected) {
+  return resultQueries?(batchSource||resultQueries):selected.map(r=>r.query);
+}
+function auditPositions(queries,rows,filter,checklist) {
+  const index=new Map(),first=new Map(),eligible=new Set();
+  for(const row of rows)if(inPrintSection(row,filter))eligible.add(row.key);
+  checklist.forEach((row,i)=>index.set(row.key,{line:i+2,serial:row.values[0]}));
+  return queries.map((query,i)=>{
+    const key=normalize(query);
+    if(!first.has(key))first.set(key,i+1);
+    const printed=index.get(key),original=first.get(key);
+    return {position:i+1,query,original,repeat:original!==i+1,printed,
+      status:printed?'В печати':filter==='all'||eligible.has(key)?'Нет в выгрузке':'Вне фильтра'};
+  });
+}
+function auditSheet(positions,xml) {
+  const header=['№ в списке','Исходный серийник','Первый раз, №','Вхождение','Строка печати','Серийник на печати','Итог'];
+  const cols=[15,29,18,16,19,29,20].map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
+  const links=[];
+  const data=[header,...positions.map(({position,query,original,repeat,printed,status})=>{
+    if(printed)links.push(`<hyperlink ref="E${position+1}" location="'Для печати'!A${printed.line}" tooltip="Перейти к строке на листе «Для печати»"/>`);
+    return [position,query,original,repeat?'Повтор':'Первое',printed?.line??'',printed?.serial??'',status];
+  })];
+  const body=data.map((row,i)=>{
+    const cells=row.map((v,c)=>{
+      const style=!i?7:c===4&&v?11:c===3&&v==='Повтор'?10:c===6&&v==='Нет в выгрузке'?4:8;
+      const text=typeof v==='number'?`<v>${v}</v>`:`<is><t xml:space="preserve">${xml(v)}</t></is>`;
+      return `<c r="${columnName(c)}${i+1}" s="${style}" t="${typeof v==='number'?'n':'inlineStr'}">${text}</c>`;
+    }).join('');
+    return `<row r="${i+1}" ht="${i?30:34}" customHeight="1">${cells}</row>`;
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${cols}</cols><sheetData>${body}</sheetData><autoFilter ref="A1:G${data.length}"/>
+${links.length?'<hyperlinks>'+links.join('')+'</hyperlinks>':''}</worksheet>`;
+}
+
+// Compare the actual paper worksheet to the source, without trusting the workbook's own totals.
+function checkPrintedSerials(queries,rows,keys=null) {
+  const column=Object.keys(rows[1]||{}).find(c=>isSerialHeader(String(rows[1][c]).trim()));
+  if(column===undefined)throw Error('На листе «Для печати» не найден заголовок «Серийный номер» в первой строке.');
+  const expected=new Map(),actual=new Map(),issues=[];
+  queries.forEach((query,i)=>{
+    const key=normalize(query);
+    if(keys&&!keys.has(key))return;
+    if(!expected.has(key))expected.set(key,{query,positions:[]});
+    expected.get(key).positions.push(i+1);
+  });
+  for(const [line,values] of Object.entries(rows)){
+    if(line==='1')continue;
+    const serial=String(values[column]??'').trim();
+    if(!serial){issues.push(['—',line,'Пустой серийный номер']);continue;}
+    const key=normalize(serial);
+    if(actual.has(key))issues.push([serial,line,'Повтор строки '+actual.get(key)]);
+    else {
+      actual.set(key,line);
+      if(!expected.has(key))issues.push([serial,line,'Лишний номер в файле']);
+    }
+  }
+  for(const [key,item] of expected)if(!actual.has(key))issues.push([item.query,'—','Нет в файле. Позиции: '+item.positions.join(', ')]);
+  return {expected:expected.size,actual:actual.size,issues};
+}
+async function verifyPrintFile(file) {
+  if(!file)return;
+  const output=$('verificationResult'),button=$('verifyPrint');
+  button.disabled=true;
+  output.textContent='Читаем лист «Для печати»…';
+  try {
+    if(!/\.xlsx$/i.test(file.name)||file.size>40*1024*1024)throw Error('Выберите файл Excel (.xlsx) до 40 МБ.');
+    const book=await Excel.open(file);
+    const index=book.sheets.findIndex(s=>s.name.trim()==='Для печати');
+    if(index<0)throw Error('В этой книге нет листа «Для печати». Выберите выгрузку PalletFinder.');
+    const rows=await book.rows(index);
+    const selected=scopedResults();
+    const queries=sourceQueries(selected);
+    let keys=null;
+    if(activeFilter!=='all'){
+      const expanded=expandResultRows(orderedRows(selected),resultQueries?batchSummary(queries).duplicates:[]);
+      keys=new Set(expanded.filter(row=>inPrintSection(row,activeFilter)).map(row=>row.key));
+    }
+    const result=checkPrintedSerials(queries,rows,keys);
+    const title=`${file.name} · раздел «${sectionLabels[activeFilter]}». Ожидалось уникальных номеров: ${format(result.expected)}. В файле: ${format(result.actual)}.`;
+    output.innerHTML=`<p>${esc(title)}</p>`+(result.issues.length?
+      `<strong class="count-error">Расхождений: ${format(result.issues.length)}</strong>`+
+      countTable(['Серийный номер','Строка Excel','Причина'],result.issues):
+      '<strong class="accent">Серийные номера совпадают. Пропусков, лишних строк и повторов нет.</strong>');
+  }catch(error){output.textContent=error.message;}
+  finally{button.disabled=false;}
+}
+
+function summarySheet(summary,xml) {
+  const widths=[28,14,57],header=['Сверка','Кол-во','Пояснение'];
+  const rows=[header,...summary.details,['Как проверить','→','Откройте лист «Проверка». Нажмите номер в столбце E для перехода к строке печати. После правок используйте «Проверить Excel» в программе.']];
+  const issueHeader=rows.length;
+  if(summary.issues.length)rows.push(['Серийный номер','Палеты','Что проверить'],...summary.issues);
+  const columns=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
+  const body=rows.map((values,i)=>{
+    const heading=i===0||i===issueHeader;
+    const cells=values.map((value,c)=>{
+      const style=heading?7:c===1?(i>issueHeader?10:9):8;
+      const text=typeof value==='number'?`<v>${value}</v>`:`<is><t xml:space="preserve">${xml(value)}</t></is>`;
+      return `<c r="${columnName(c)}${i+1}" s="${style}" t="${typeof value==='number'?'n':'inlineStr'}">${text}</c>`;
+    }).join('');
+    const height=heading?26:Math.min(405,8+paperHeight(values.map(String),widths));
+    return `<row r="${i+1}" ht="${height}" customHeight="1">${cells}</row>`;
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${columns}</cols><sheetData>${body}</sheetData>
+<pageMargins left="0.35" right="0.35" top="0.42" bottom="0.52" header="0.2" footer="0.24"/>
+<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>
+<headerFooter><oddFooter>&amp;LСводка · ${sectionLabels[activeFilter]}&amp;RСтр. &amp;P из &amp;N</oddFooter></headerFooter>
+</worksheet>`;
+}
+
+function paperSheet(rows,xml) {
+  const widths=[21,5,13,35,25];
+  const columns=widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('');
+  const header={values:['Серийный номер','✓','Палета','Оборудование','Магазин / ремонт']};
+  const body=[header,...rows].map(({values,warning},i)=>{
+    const cells=values.map((v,c)=>{
+      const style=!i?7:c===2?(warning?10:9):8;
+      return `<c r="${columnName(c)}${i+1}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+    }).join('');
+    return `<row r="${i+1}" ht="${i?paperHeight(values,widths):26}" customHeight="1">${cells}</row>`;
+  }).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${columns}</cols><sheetData>${body}</sheetData>
+<printOptions horizontalCentered="1" gridLines="0"/>
+<pageMargins left="0.35" right="0.35" top="0.42" bottom="0.52" header="0.2" footer="0.24"/>
+<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>
+<headerFooter><oddFooter>&amp;LСверка оборудования · ${sectionLabels[activeFilter]}&amp;RСтр. &amp;P из &amp;N</oddFooter></headerFooter>
+</worksheet>`;
+}
+
+function paperHeight(values,widths) {
+  // Excel does not reliably auto-fit wrapped rows on first print.
+  const lines=values.map((value,i)=>{
+    const limit=Math.floor(widths[i]*.9);
+    return value.split(/\r?\n/).reduce((total,line)=>{
+      let used=0,count=1;
+      for(const token of line.split(/\s+/).filter(Boolean)) {
+        const length=token.length;
+        if(used&&used+1+length>limit){count++;used=0;}
+        count+=Math.max(0,Math.ceil(length/limit)-1);
+        used=used?used+1+length:length%limit||limit;
+      }
+      return total+count;
+    },0);
+  });
+  return Math.min(405,Math.max(32,Math.max(...lines)*14+6));
 }
 
 // XLSX export uses uncompressed ZIP and explicit inline strings: serials never become numbers or formulas.
@@ -840,7 +1123,7 @@ function exportXlsx() {
     }).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${filtered?'<sheetPr filterMode="1"/>':''}<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData>${body}</sheetData><autoFilter ref="A1:${columnName(last)}${rows.length}">${selection}</autoFilter></worksheet>`;
   }
-  const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="8"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD6F0DF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFDAD6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E8FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9DDF7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="7" borderId="0" xfId="0" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const styles='<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF145B9E"/><name val="Calibri"/></font></fonts><fills count="9"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE6B3"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17364D"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD6F0DF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFDAD6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E8FF"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9DDF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE5E5E5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF888888"/></left><right style="thin"><color rgb="FF888888"/></right><top style="thin"><color rgb="FF888888"/></top><bottom style="thin"><color rgb="FF888888"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="6" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="7" borderId="0" xfId="0" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="8" borderId="1" xfId="0" applyBorder="1" applyFill="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyBorder="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const files={
     '[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
     '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
@@ -861,9 +1144,28 @@ function exportXlsx() {
     files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/></Relationships>');
     files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
   }
+  const checklist=paperRows(outputRows,activeFilter);
+  const localIndex=duplicates.length?3:2;
+  files['xl/worksheets/sheet4.xml']=paperSheet(checklist,xml);
+  files['xl/workbook.xml']=files['xl/workbook.xml'].replace('</sheets>',`<sheet name="Для печати" sheetId="4" r:id="rId5"/></sheets><definedNames>
+    <definedName name="_xlnm.Print_Titles" localSheetId="${localIndex}">'Для печати'!$1:$1</definedName>
+    <definedName name="_xlnm.Print_Area" localSheetId="${localIndex}">'Для печати'!$A$1:$E$${checklist.length+1}</definedName>
+  </definedNames>`);
+  files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/></Relationships>');
+  files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  const queries=sourceQueries(selected);
+  const reconciliation=reconciliationSummary(queries,outputRows,activeFilter,checklist);
+  files['xl/worksheets/sheet5.xml']=summarySheet(reconciliation,xml);
+  files['xl/workbook.xml']=files['xl/workbook.xml'].replace('</sheets>','<sheet name="Сводка" sheetId="5" r:id="rId6"/></sheets>');
+  files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet5.xml"/></Relationships>');
+  files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet5.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  files['xl/worksheets/sheet6.xml']=auditSheet(auditPositions(queries,outputRows,activeFilter,checklist),xml);
+  files['xl/workbook.xml']=files['xl/workbook.xml'].replace('</sheets>','<sheet name="Проверка" sheetId="6" r:id="rId7"/></sheets>');
+  files['xl/_rels/workbook.xml.rels']=files['xl/_rels/workbook.xml.rels'].replace('</Relationships>','<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet6.xml"/></Relationships>');
+  files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/xl/worksheets/sheet6.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
   const blob=zipStored(files);
   download(blob,`Палеты — результаты ${new Date().toLocaleDateString('ru-RU')}.xlsx`);
-  toast(activeFilter==='all'?'В Excel используйте фильтры «Раздел» и «Дубль».':`Excel откроется с фильтром «${sectionLabels[activeFilter]}». Снимите его, чтобы увидеть все строки.`);
+  toast(`Лист «Для печати» · ${sectionLabels[activeFilter]} · строк: ${format(checklist.length)}. Подсчёт — на листе «Сводка».`);
 }
 function zipStored(files) {
   const enc=new TextEncoder(), chunks=[], central=[];let offset=0;
@@ -907,6 +1209,8 @@ $('restoreBtn').onclick=()=>{if(confirm(SEED.empty?'Сбросить подкл�
 $('clearBtn').onclick=()=>{if(confirm('Очистить весь журнал результатов поиска? База палет сохранится.')){results=[];resultQueries=null;lastQuery='';page=0;renderTable();persist('Очистка результатов');$('resultCard').innerHTML='<div class="result-empty"><div class="target-icon">'+icon('scan')+'</div><h2>Готово к следующему поиску</h2><p>Отсканируйте товар или загрузите список серийников.</p></div>';}};
 $('showAllResults').onclick=()=>{resultQueries=null;resetResultFilters();renderWorkspace(workspaceState(),'Весь журнал поиска');persist('Весь журнал поиска');};
 $('exportBtn').onclick=exportXlsx;
+$('verifyPrint').onclick=()=>$('verifyFile').click();
+$('verifyFile').onchange=e=>{const file=e.target.files[0];e.target.value='';void verifyPrintFile(file);};
 for(const source of ['base','incoming'])$(source+'Duplicates').onclick=()=>showDuplicates(source);
 $('duplicateSearch').oninput=filterDuplicates;
 $('duplicatePrev').onclick=()=>showDuplicatePage(duplicateView.page-1);

@@ -152,3 +152,30 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:90dvh
   #duplicateSearch{max-width:none}
   #duplicateDialog .table-footer{padding:10px}
 }
+
+/* Reconcile the original positions with the paper checklist. */
+#countReport{margin:0 26px 18px;border:1px solid var(--border);border-radius:10px;background:var(--panel2);font-size:14px}
+#countReport summary{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:13px 16px;cursor:pointer}
+#countReport summary:focus-visible{outline:2px solid var(--blue);outline-offset:3px;border-radius:10px}
+#coverage{color:var(--accent)}
+#coverage.count-error{color:var(--red)}
+#issueTotal{color:var(--muted)}
+.count-link{color:var(--blue);margin-left:auto;font-weight:600}
+.count-link::after{content:' ▾'}
+#countReport[open] .count-link::after{content:' ▴'}
+#countDetails{max-height:55vh;overflow:auto;overscroll-behavior:contain}
+#countDetails table{table-layout:fixed;min-width:540px;background:var(--panel)}
+#countDetails :is(td,th){padding:9px 16px;white-space:normal;overflow-wrap:anywhere}
+#countDetails th{position:sticky;top:0;background:var(--field)}
+#countDetails :is(td,th):first-child{width:26%}
+#countDetails :is(td,th):nth-child(2){width:16%;font-weight:600;text-align:center}
+#countDetails table+table td:first-child{color:var(--blue);font-family:Consolas,monospace}
+@media(max-width:790px){#countReport{margin:0 15px 15px}#countReport summary{padding:10px 12px}.count-link{margin-left:0}}
+
+.verify-tools{display:flex;align-items:center;gap:12px;padding:4px 16px 14px;color:var(--muted);font-size:13px}
+#verificationResult:not(:empty){padding:12px 16px;background:var(--panel);overflow:auto;max-height:40vh}
+#verificationResult p{margin:0 0 6px;overflow-wrap:anywhere}
+#verificationResult .count-error{color:var(--red)}
+#verificationResult table{margin-top:10px}
+#verificationResult td{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){.verify-tools{align-items:flex-start;flex-direction:column}}
