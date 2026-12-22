@@ -122,7 +122,7 @@ def main():
             time.sleep(.2)
     # The old EXE can exit while its Edge window stays open. Close that window first.
     app_windows.close()
-    html = prepare_html(team_check.WINDOW if team_check.has_owner() else None)
+    html = prepare_html(team_check.WINDOW)
     try:
         server = ThreadingHTTPServer((HOST, PORT), Handler)
     except OSError:

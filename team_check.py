@@ -1,7 +1,7 @@
 """Owner-only bridge to the PalletFinder checklist service."""
 import ctypes
 from ctypes import wintypes
-import hashlib
+import threading
 import hmac
 import json
 import re
@@ -13,6 +13,7 @@ import state_store
 
 ORIGIN = 'https://palletfinder-check.ttxstm.chatgpt.site'
 WINDOW = secrets.token_hex(32)
+_KEY_LOCK = threading.Lock()
 MAX_BODY = 1100000
 OPERATIONS = {'create', 'list', 'read', 'close', 'delete'}
 
@@ -46,15 +47,29 @@ def has_owner():
     return re.fullmatch(b'[a-f0-9]{64}', raw) is not None
 
 
-def provision():
-    """One-time setup on the owner's computer. Return only the verifier for hosting."""
+def _owner_key():
+    """Keep the original 2.2.15 key, or provision one for this Windows profile."""
     path = _path()
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        sealed = _protect(secrets.token_hex(32).encode('ascii'), True)
-        with path.open('xb') as f:
-            f.write(sealed)
-    return hashlib.sha256(_protect(path.read_bytes(), False)).hexdigest()
+    with _KEY_LOCK:
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            sealed = _protect(secrets.token_hex(32).encode('ascii'), True)
+            # Publish a complete key. On Windows rename refuses an existing file,
+            # so concurrent launches cannot replace the winning profile key.
+            tmp = path.with_suffix('.' + secrets.token_hex(12) + '.tmp')
+            try:
+                with tmp.open('xb') as f:
+                    f.write(sealed)
+                try:
+                    tmp.rename(path)
+                except FileExistsError:
+                    pass
+            finally:
+                tmp.unlink(missing_ok=True)
+        raw = _protect(path.read_bytes(), False)
+    if not re.fullmatch(b'[a-f0-9]{64}', raw):
+        raise ValueError('Не удалось прочитать ключ заданий. Проверьте профиль Windows.')
+    return raw.decode('ascii')
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -71,14 +86,14 @@ def call(body):
     if body.get('cmd') not in OPERATIONS:
         raise ValueError('Неизвестная операция.')
     try:
-        key = _protect(_path().read_bytes(), False).decode('ascii')
+        key = _owner_key()
     except OSError:
-        raise ValueError('Создание заданий доступно на компьютере руководителя.') from None
+        raise ValueError('Нет доступа к ключу заданий в этом профиле Windows. Проверьте права на папку PalletFinder.') from None
     data = json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     if len(data) > MAX_BODY:
         raise ValueError('Слишком большой список. Разделите его на части.')
     req = Request(ORIGIN + '/api/check', data=data, headers={
-        'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key,
+        'Content-Type': 'application/json', 'Authorization': 'Bearer pf1_' + key,
         'User-Agent': 'PalletFinder/Team'})
     try:
         # Only repeat reads. Never replay a mutation after an uncertain response.

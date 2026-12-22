@@ -10,7 +10,7 @@ import threading
 import time
 from urllib.request import Request,urlopen
 
-CURRENT_VERSION='2.2.15'
+CURRENT_VERSION='2.2.16'
 REPO='dro0ne/pallet-finder-releases'
 MAX_EXE=50*1024*1024
 _cache=None

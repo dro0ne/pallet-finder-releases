@@ -1,3 +1,4 @@
+import sys
 import io
 import json
 from pathlib import Path
@@ -9,7 +10,7 @@ import team_check as team
 
 
 class OwnerBridgeTest(unittest.TestCase):
-    def test_owner_access_requires_window_and_machine_key(self):
+    def test_invalid_window_or_unreadable_key_cannot_call_service(self):
         with patch.object(team,'_path') as path, patch.object(team,'build_opener') as opener:
             path.return_value.read_bytes.side_effect=FileNotFoundError()
             for payload in ({'cmd':'list'},{'cmd':'list','_window':'wrong'},
@@ -30,8 +31,56 @@ class OwnerBridgeTest(unittest.TestCase):
         req=opener.open.call_args.args[0]
         self.assertEqual(req.full_url,team.ORIGIN+'/api/check')
         self.assertEqual(json.loads(req.data),dict(cmd='read',id='test'))
-        self.assertEqual(req.get_header('Authorization'),'Bearer '+key)
+        self.assertEqual(req.get_header('Authorization'),'Bearer pf1_'+key)
         self.assertEqual(answer,{'task':{'url':team.ORIGIN+'/#'+link}})
+
+    @unittest.skipUnless(sys.platform=='win32','Requires Windows DPAPI')
+    def test_first_use_without_registration_and_independent_profiles(self):
+        with tempfile.TemporaryDirectory() as d:
+            base=Path(d)
+            first,second=base/'profile-a'/'team-owner.dat',base/'profile-b'/'team-owner.dat'
+            with patch.object(team,'_path',return_value=first),patch.object(team,'build_opener') as opener:
+                with self.assertRaises(ValueError):
+                    team.call(dict(cmd='list',_window='wrong'))
+                self.assertFalse(first.exists())
+                opener.return_value.open.return_value=io.BytesIO(b'{"tasks":[]}')
+                self.assertEqual(team.call(dict(cmd='list',_window=team.WINDOW)),{'tasks':[]})
+                self.assertTrue(team.has_owner())
+                key=team._owner_key()
+                self.assertNotIn(key.encode(),first.read_bytes())
+                self.assertEqual(key,team._owner_key())
+            with patch.object(team,'_path',return_value=second):
+                self.assertNotEqual(team._owner_key(),key)
+            with patch.object(team,'_path',return_value=first):
+                self.assertEqual(team._owner_key(),key)
+
+    @unittest.skipUnless(sys.platform=='win32','Requires Windows DPAPI')
+    def test_preserves_legacy_and_never_resets_unreadable_keys(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(team,'_path',return_value=Path(d)/'team-owner.dat'):
+            path=team._path()
+            old=team._protect(b'1'*64,True)
+            path.write_bytes(old)
+            self.assertEqual(team._owner_key(),'1'*64)
+            self.assertEqual(path.read_bytes(),old)
+            path.write_bytes(b'damaged')
+            with self.assertRaises(OSError):
+                team._owner_key()
+            self.assertEqual(path.read_bytes(),b'damaged')
+
+    def test_application_opens_checks_on_clean_profile(self):
+        import launcher
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(launcher,'server_ready',return_value=False))
+            stack.enter_context(patch.object(launcher.app_windows,'close'))
+            stack.enter_context(patch.object(launcher,'ThreadingHTTPServer'))
+            stack.enter_context(patch.object(launcher,'watch_windows'))
+            stack.enter_context(patch.object(launcher,'open_window'))
+            stack.enter_context(patch.object(launcher,'FROZEN',False))
+            stack.enter_context(patch.object(team,'has_owner',return_value=False))
+            render=stack.enter_context(patch.object(launcher,'prepare_html'))
+            launcher.main()
+            render.assert_called_once_with(team.WINDOW)
 
     def test_owner_setup_is_separate_from_release_files(self):
         import launcher

@@ -331,7 +331,7 @@ function teamGroups(items,marks,events,person){
       const data=await request('list');
       if(g!==generation)return;
       fillPicker(data.tasks,preferred);
-      if(!data.tasks.length){$('teamEmpty').textContent='Заданий пока нет. Найдите серийные номера в программе и нажмите «Передать список».';return}
+      if(!data.tasks.length){$('teamEmpty').textContent='В этом профиле Windows пока нет заданий. Найдите серийные номера и нажмите «Передать список». Задания с другого ПК сюда автоматически не переносятся.';return}
 
       await refresh($('teamPick').value);
     }catch(e){if(g===generation){setError(e.message);$('teamEmpty').textContent='Задания не загружены.'}}
