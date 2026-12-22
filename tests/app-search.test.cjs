@@ -1,17 +1,18 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 
-function app(){
+function app(bindEvents=false){
   const elements=new Map();
   const element=id=>{
-    if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:false,dataset:{},classList:{toggle(){}},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[],focus(){},scrollIntoView(){},insertAdjacentHTML(_,html){this.innerHTML+=html;}});
+    if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',hidden:false,dataset:{},addEventListener(){},classList:{toggle(){}},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[],focus(){},scrollIntoView(){},insertAdjacentHTML(_,html){this.innerHTML+=html;}});
     return elements.get(id);
   };
-  const scope={SEED:{empty:true},Intl,TextEncoder,Blob,setTimeout:()=>0,clearTimeout(){},matchMedia:()=>({matches:true}),window:{},document:{getElementById:element,querySelector:element,querySelectorAll:()=>[],documentElement:{dataset:{theme:'dark'}}}};
+  const scope={SEED:{empty:true},Intl,TextEncoder,Blob,setTimeout:()=>0,clearTimeout(){},matchMedia:()=>({matches:true}),window:{},addEventListener(){},document:{getElementById:element,querySelector:element,querySelectorAll:()=>[],documentElement:{dataset:{theme:'dark'}}}};
   vm.createContext(scope);
   for(const name of ['matching.js','reconcile.js','app.js']){
     let code=fs.readFileSync(path.join(__dirname,'..',name),'utf8');
-    if(name==='app.js')code=code.slice(0,code.indexOf("$('scanForm').addEventListener"))+code.slice(code.indexOf('function switchTab('),code.indexOf("$('singleTab').onclick"));
+    if(name==='app.js'&&bindEvents)code=code.slice(0,code.indexOf("document.querySelector('main').inert=true;"));
+    else if(name==='app.js')code=code.slice(0,code.indexOf("$('scanForm').addEventListener"))+code.slice(code.indexOf('function switchTab('),code.indexOf("$('singleTab').onclick"));
     vm.runInContext(code,scope);
   }
   const run=code=>vm.runInContext(code,scope);
@@ -335,4 +336,81 @@ test('missing numbers keep distinct notes and duplicate source addresses without
   assert.match(rows.find(r=>r[16]==='x')[6],/Строк в списке: 2/);
   run("activeFilter='missing';renderTable()");
   assert.equal(run('tableRows.length'),2);
+});
+
+
+test('duplicate preview lists exact source cells, escapes notes and skips missing or placeholder values',()=>{
+  const {run,element}=app();
+  element('duplicateDialog').showModal=()=>{};
+  run("baseUI();showDuplicates('base')");
+  assert.match(element('baseDuplicates').textContent,/· 1$/);
+  assert.match(element('duplicateRows').innerHTML,/Палета 2.*B2.*Палета 8.*B5/s);
+  assert.doesNotMatch(element('duplicateRows').innerHTML,/Keyboard/);
+  run(`setIncomingSource({name:'Stores',sheet:'A',entries:[
+    {query:'SN: A1',cell:'C2',note:'<img>'},{query:'a 1',cell:'C3',note:'<b>'},
+    {query:'NA'},{query:'NA'},{query:'0A1'},{query:'A2'}]});showDuplicates('incoming')`);
+  assert.equal(run('duplicateView.rows.length'),2);
+  assert.match(element('duplicateRows').innerHTML,/&lt;img&gt;.*C2.*&lt;b&gt;.*C3/s);
+  assert.doesNotMatch(element('duplicateRows').innerHTML,/<img>|0A1/);
+  run("setIncomingSource({entries:[{query:'ONE'}]});showDuplicates('incoming')");
+  assert.equal(element('duplicateTable').hidden,true);
+  assert.equal(element('duplicateEmpty').textContent,'Дублей нет.');
+});
+
+test('preview agrees with Excel, keeps the checked batch and leaves the active journal filter alone',async()=>{
+  const {run,element}=app();
+  element('duplicateDialog').showModal=()=>{};
+  run(`search(['DEMO-SN-001','DEMO-SN-001','UNIQUE','MISSING','MISSING'],true);
+    $('batchInput').value='changed';activeFilter='missing';renderTable();
+    download=blob=>globalThis.exported=blob;exportXlsx();showDuplicates('result')`);
+  const files=await workbookFiles(run('exported'));
+  const marked=sheetRows(files['xl/worksheets/sheet1.xml']).slice(1).filter(r=>r.at(-1)==='Дубль');
+  assert.equal(run('duplicateView.rows.filter(r=>r.duplicate).length'),marked.length);
+  assert.equal(run('duplicateView.groups.length'),2);
+  assert.doesNotMatch(element('duplicateRows').innerHTML,/UNIQUE/);
+  assert.match(element('duplicateRows').innerHTML,/позиция 2/);
+  run("$('duplicateSearch').value='miss';filterDuplicates()");
+  assert.equal(run('duplicateView.rows.length'),2);
+  assert.equal(run('activeFilter'),'missing');
+  assert.equal(run('scopedResults().length'),3);
+});
+
+test('duplicate preview pages long groups, resets on search and groups leading-zero suggestions with exact matches',()=>{
+  const {run,element}=app();
+  element('duplicateDialog').showModal=()=>{};
+  run("search(Array(65).fill('MISSING'),true);showDuplicates('result');showDuplicatePage(1)");
+  assert.equal(element('duplicatePage').textContent,'2 / 2');
+  assert.equal(element('duplicateRows').innerHTML.match(/<tr>/g).length,5);
+  run("$('duplicateSearch').value='zzz';filterDuplicates()");
+  assert.equal(element('duplicateTable').hidden,true);
+  run("$('duplicateSearch').value='';filterDuplicates()");
+  assert.equal(element('duplicatePage').textContent,'1 / 2');
+  run(`base=parseBase({name:'Base',sheet:'A',rows:{1:{1:'SN'},2:{1:'12345678'},3:{0:'ПАЛЕТА 2'}}});
+    search(['0012345678','12345678'],true);showDuplicates('result')`);
+  assert.equal(run('duplicateView.groups.length'),1);
+  assert.equal(run('duplicateView.rows.length'),2);
+  assert.equal(run('duplicateView.rows[0].result.query'),'12345678');
+  assert.match(element('duplicateRows').innerHTML,/Возможный дубль/);
+});
+
+test('all duplicate buttons open their own comparison and close without leaving old rows',()=>{
+  const {element,run}=app(true);
+  const dialog=element('duplicateDialog');
+  dialog.showModal=()=>{dialog.open=true;};
+  run('baseUI()');
+  const template=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+  for(const [source,count] of [['base',2],['incoming',2],['result',4]]) {
+    const id=source+'Duplicates';
+    assert.ok(template.includes('id="'+id+'"'));
+    assert.equal(element(id).disabled,false);
+    element(id).onclick();
+    assert.equal(dialog.open,true);
+    assert.equal(run('duplicateView.rows.length'),count);
+    element('duplicateSearch').value='404';
+    element('duplicateSearch').oninput();
+    assert.equal(element('duplicateTable').hidden,true);
+    dialog.open=false;dialog.onclose();
+    assert.equal(run('duplicateView'),null);
+    assert.equal(element('duplicateRows').innerHTML,'');
+  }
 });

@@ -163,6 +163,8 @@ function baseUI() {
   $('baseCount').textContent=base.records.length?`${format(base.records.length)} товаров · ${new Set(base.groups.filter(g=>g.pallet).map(g=>g.pallet)).size} палет`:'База не выбрана';
   document.querySelector('footer span').textContent=base.records.length?`Поиск по листу «${base.payload.sheet}»`:'Подключите Excel или Google Таблицу';
   window.PalletOnline?.baseChanged();
+  $('baseDuplicates').disabled=!base.records.length;
+  $('baseDuplicates').textContent='Дубли в базе'+(base.records.length?' · '+format(base.duplicateKeys):'');
   $('stepNext').disabled=!base.records.length;
   $('secondBaseName').textContent=base.records.length?`База: ${base.payload.name} · ${format(base.records.length)} товаров`:'База палет не подключена';
   renderIncomingUI();
@@ -174,6 +176,7 @@ function showWorkflowStep(step) {
 function renderIncomingUI() {
   $('incomingName').textContent=incoming?incoming.name:'Список ещё не загружен';
   $('incomingInfo').textContent=incoming?`${format(incoming.entries.length)} строк · Лист: ${incoming.sheet} · SAP / статус: ${format(incoming.entries.filter(r=>r.sap).length)} · Примечания: ${format(incoming.entries.filter(r=>r.note).length)} · ${networkSummary(incoming.entries)}`:'Загрузите файл или вставьте ссылку на Google Таблицу.';
+  $('incomingDuplicates').disabled=!incoming?.entries.length;
   $('checkIncomingBtn').disabled=!incoming?.entries.length||!base.records.length;
   $('clearFilesBtn').disabled=clearingFiles||!(base.records.length||base.payload.online||incoming||results.length||$('batchInput').value||$('scanInput').value);
   $('clearIncomingBtn').disabled=clearingFiles||!(incoming||results.length||$('batchInput').value||$('scanInput').value);
@@ -300,6 +303,7 @@ function orderedRows(list,order=resultSort) {
     // A real zero-prefixed serial or an ambiguous suggestion gets its own primary row.
     const sameNumber=record?.difference?.type==='leadingZeros'&&exactKeys.has(record.key);
     row.duplicate=index>1||!!(sameNumber&&row.result.matches.every(m=>m.key===record.key));
+    if(sameNumber&&row.duplicate)row.duplicateOf=record.key;
     if(sameNumber)notes.push(`Возможный дубль номера ${record.serial}`);
     if(totals.get(key)>1) {
       notes.push(`Вариант ${index} из ${totals.get(key)}`);
@@ -348,6 +352,7 @@ function renderTable() {
   for (const [kind,id] of [['found','foundCount'],['review','reviewCount'],['missing','missingCount']]) $(id).textContent=format(selected.filter(r=>r.kind===kind).length);
   $('allCount').textContent=$('historyCount').textContent=format(selected.length);
   $('nearCount').textContent=format(selected.filter(r=>r.fuzzy).length);
+  $('resultDuplicates').disabled=!selected.length;
   $('clearBtn').disabled=!results.length;$('exportBtn').disabled=!selected.length;
   const q=$('resultSearch').value.toLocaleLowerCase();
   const filtered=selected.filter(r => (activeFilter==='all'||(activeFilter==='similar'?r.fuzzy:r.kind===activeFilter)) && (!q || [r.query,r.reason,r.input?.name,r.input?.sap,Reconcile.networkInfo(r.input).name,r.input?.note,...(r.inputOptions||[]).flatMap(input=>[input.name,input.sap,input.note,Reconcile.networkInfo(input).name]),...r.matches.flatMap(m=>[m.serial,m.model,m.owner,m.cell,m.pallet===null?'не указана':`палета ${m.pallet}`])].join(' ').toLocaleLowerCase().includes(q)));
@@ -570,6 +575,75 @@ function showSource() {
   $('sourceDialog').showModal();
 }
 
+// Preserve the same primary rows and repeat markers as the Excel export.
+function duplicateGroups(source) {
+  if(source==='result') {
+    const repeats=resultQueries?batchSummary(batchSource||resultQueries).duplicates:[];
+    const rows=excelRows(scopedResults(),repeats);
+    return groupOccurrences(rows,row=>row.duplicateOf||row.key)
+      .filter(group=>group.some(row=>row.duplicate))
+      .map(group=>group.sort((a,b)=>Number(a.duplicate)-Number(b.duplicate)));
+  }
+  if(source==='base') {
+    return [...base.exact.values()].filter(group=>group.length>1)
+      .map(group=>group.map((record,i)=>({record,result:{query:record.serial},duplicate:i>0})));
+  }
+  const entries=(incoming?.entries||[]).filter(({query})=>{
+    const key=normalize(query);
+    return key&&!INVALID.test(query)&&!INVALID.test(key);
+  });
+  return groupOccurrences(entries,item=>normalize(item.query)).filter(group=>group.length>1)
+    .map(group=>group.map((input,i)=>({result:{query:input.query,input},duplicate:i>0})));
+}
+
+let duplicateView=null;
+function duplicateRow({result,record,duplicate,notice}) {
+  const {input,query}=result;
+  const detail=value=>value?`<span class="dim">${esc(value)}</span>`:'';
+  const baseNumber=record&&record.serial!==query?`В базе: ${record.serial}`:'';
+  const pallet=Number.isFinite(record?.pallet)?`Палета ${record.pallet}`:record?'Не указана':'—';
+  const store=input?[input.sap,Reconcile.networkInfo(input).name].filter(Boolean).join(' · '):'';
+  return `<tr>
+    <td><b>${esc(query)}</b>${detail(baseNumber)}<span class="dim ${duplicate?'row-notice':''}">${duplicate?'Дубль':'Основная строка'}</span>${detail(notice)}</td>
+    <td>${esc(input?.name||record?.model||'—')}${detail(input?.name&&input.name!==record?.model?record?.model:'')}</td>
+    ${duplicateView.source==='incoming'?'':`<td>${result.fuzzy?'Возможно: ':''}${pallet}${detail(record?.owner)}${detail(record?.cell)}</td>`}
+    ${duplicateView.source==='base'?'':`<td>${esc(store||'—')}${detail(input?.note)}${detail(input?.cell)}</td>`}
+  </tr>`;
+}
+function showDuplicatePage(page) {
+  const rows=duplicateView.rows,pages=Math.ceil(rows.length/PAGE_SIZE);
+  duplicateView.page=Math.max(0,Math.min(page,pages-1));
+  const start=duplicateView.page*PAGE_SIZE;
+  $('duplicateRows').innerHTML=rows.slice(start,start+PAGE_SIZE).map(duplicateRow).join('');
+  $('duplicateScroll').scrollTop=0;
+  $('duplicatePage').textContent=pages?`${duplicateView.page+1} / ${pages}`:'';
+  $('duplicatePrev').disabled=start===0;
+  $('duplicateNext').disabled=start+PAGE_SIZE>=rows.length;
+}
+function filterDuplicates() {
+  const q=normalize($('duplicateSearch').value);
+  const groups=duplicateView.groups.filter(group=>!q||group.some(({result,record})=>
+    normalize(result.query).includes(q)||normalize(record?.serial).includes(q)));
+  const rows=duplicateView.rows=groups.flat();
+  $('duplicateSummary').textContent=`Серийных номеров: ${format(groups.length)} · Дублей: ${format(rows.filter(row=>row.duplicate).length)}`;
+  $('duplicateTable').hidden=!rows.length;
+  $('duplicateEmpty').hidden=!!rows.length;
+  $('duplicateEmpty').textContent=q?'По этому номеру ничего не найдено.':'Дублей нет.';
+  showDuplicatePage(0);
+}
+function showDuplicates(source) {
+  duplicateView={source,groups:duplicateGroups(source)};
+  $('duplicateTitle').textContent={base:'Дубли в базе палет',incoming:'Дубли в списке',result:'Дубли в результатах сверки'}[source];
+  const headings=['Серийный номер','Наименование'];
+  if(source!=='incoming')headings.push('Палета и ячейка базы');
+  if(source!=='base')headings.push('Магазин и ячейка списка');
+  $('duplicateColumns').innerHTML=headings.map(title=>`<th scope="col">${title}</th>`).join('');
+  $('duplicateSearch').value='';
+  filterDuplicates();
+  $('duplicateDialog').showModal();
+  $('duplicateSearch').focus();
+}
+
 // Preserve additional source rows in Excel without multiplying copies from two sources.
 // Each extra list position and each extra base address is emitted only once per query.
 function excelRows(selected,repeats) {
@@ -696,6 +770,13 @@ $('restoreBtn').onclick=()=>{if(confirm(SEED.empty?'Сбросить подкл�
 $('clearBtn').onclick=()=>{if(confirm('Очистить весь журнал результатов поиска? База палет сохранится.')){results=[];resultQueries=null;lastQuery='';page=0;renderTable();persist('Очистка результатов');$('resultCard').innerHTML='<div class="result-empty"><div class="target-icon">'+icon('scan')+'</div><h2>Готово к следующему поиску</h2><p>Отсканируйте товар или загрузите список серийников.</p></div>';}};
 $('showAllResults').onclick=()=>{resultQueries=null;resetResultFilters();renderWorkspace(workspaceState(),'Весь журнал поиска');persist('Весь журнал поиска');};
 $('exportBtn').onclick=exportXlsx;
+for(const source of ['base','incoming','result'])$(source+'Duplicates').onclick=()=>showDuplicates(source);
+$('duplicateSearch').oninput=filterDuplicates;
+$('duplicatePrev').onclick=()=>showDuplicatePage(duplicateView.page-1);
+$('duplicateNext').onclick=()=>showDuplicatePage(duplicateView.page+1);
+$('duplicateDialog').onclose=()=>{
+  if(!$('duplicateDialog').open){duplicateView=null;$('duplicateRows').innerHTML='';}
+};
 $('theme').onclick=()=>{const light=document.documentElement.dataset.theme!=='light';document.documentElement.dataset.theme=light?'light':'dark';try{localStorage.setItem('pallet-theme',light?'light':'dark');}catch{}};
 document.querySelectorAll('.filter').forEach(b=>b.onclick=()=>{activeFilter=b.dataset.filter;page=0;document.querySelectorAll('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTable();});
 $('resultSearch').addEventListener('input',()=>{page=0;renderTable();});$('prevPage').onclick=()=>goTablePage(-1);$('nextPage').onclick=()=>goTablePage(1);
