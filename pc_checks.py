@@ -29,6 +29,12 @@ CREATE TABLE IF NOT EXISTS profile_codes(
     prefix TEXT NOT NULL, sealed BLOB NOT NULL,
     UNIQUE(task,prefix)
 );
+CREATE TABLE IF NOT EXISTS profile_pins(
+    profile TEXT PRIMARY KEY REFERENCES members(profile) ON DELETE CASCADE,
+    task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    sealed BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pins_by_task ON profile_pins(task);
 CREATE TABLE IF NOT EXISTS marks(
     id INTEGER PRIMARY KEY AUTOINCREMENT, task TEXT NOT NULL REFERENCES tasks ON DELETE CASCADE,
     pos INTEGER NOT NULL, at INTEGER NOT NULL, status TEXT NOT NULL,
@@ -79,32 +85,43 @@ def profile_code(db, tid, profile):
     row = db.execute('SELECT profile FROM members WHERE task=? AND profile=?',(tid,profile)).fetchone()
     if not row:
         raise Problem(404, 'Сотрудник не найден в этом задании.')
-    stored = db.execute('SELECT sealed FROM profile_codes WHERE task=? AND profile=?',(tid,profile)).fetchone()
+    stored = db.execute('SELECT sealed FROM profile_pins WHERE task=? AND profile=?',(tid,profile)).fetchone()
     if stored:
         return {'code':_protect(stored['sealed'],False).decode('ascii')}
-    # Only the lookup prefix is visible in the table. The full value stays
-    # sealed to the current Windows user, outside task reports and exports.
-    while True:
-        code = f'{secrets.randbelow(10**10):010d}'
-        if not db.execute('SELECT 1 FROM profile_codes WHERE task=? AND prefix=?',(tid,code[:4])).fetchone():
-            break
-    db.execute('INSERT INTO profile_codes(task,profile,prefix,sealed) VALUES(?,?,?,?)',
-               (tid,profile,code[:4],_protect(code.encode('ascii'),True)))
-    return {'code':code}
+    # Keep short codes wholly protected by Windows. The transaction serializes
+    # allocation for a maximum of 500 participants per task.
+    used = {_protect(row['sealed'],False) for row in db.execute(
+        'SELECT sealed FROM profile_pins WHERE task=?',(tid,))}
+    for _ in range(32):
+        code = f'{secrets.randbelow(100000):05d}'
+        if code.encode('ascii') not in used:
+            db.execute('INSERT INTO profile_pins(task,profile,sealed) VALUES(?,?,?)',
+                       (tid,profile,_protect(code.encode('ascii'),True)))
+            return {'code':code}
+    raise Problem(503,'Не удалось подготовить код. Повторите попытку.')
 
 
 def resume(db, tid, code, now, failures):
     from team_check import _protect
-    # A bad attempt rolls back the database transaction. Count failures
-    # outside that transaction, per task, while the SQLite writer lock is held.
-    recent = [t for t in failures.get(tid,()) if t > now-60000]
-    if len(recent) >= 8:
-        raise Problem(429,'Слишком много попыток. Подождите минуту и проверьте код.')
+    # BEGIN IMMEDIATE serializes attempts. Failed transactions roll back so
+    # the failure window deliberately lives outside the transaction.
+    recent = [t for t in failures.get(tid,()) if t > now-900000]
+    if len(recent)>=10 or sum(t>now-60000 for t in recent)>=5:
+        wait = recent[0]+900000 if len(recent)>=10 else recent[-5]+60000
+        raise Problem(429,f'Слишком много попыток. Повторите через {(wait-now)//1000+1} с.')
     code = re.sub(r'[\s-]', '', code) if isinstance(code,str) else ''
-    if not re.fullmatch('[0-9]{10}',code):
-        raise Problem(400,'Введите 10 цифр кода профиля.')
-    entry = db.execute('SELECT profile,sealed FROM profile_codes WHERE task=? AND prefix=?',(tid,code[:4])).fetchone()
-    if not entry or not secrets.compare_digest(_protect(entry['sealed'],False),code.encode('ascii')):
+    if not re.fullmatch('[0-9]{5}([0-9]{5})?',code):
+        raise Problem(400,'Введите 5 цифр кода профиля.')
+    if len(code)==5:
+        rows = db.execute('SELECT profile,sealed FROM profile_pins WHERE task=?',(tid,))
+    else:
+        # Keep issued 2.2.19 codes valid without truncating them or issuing new long codes.
+        rows = db.execute('SELECT profile,sealed FROM profile_codes WHERE task=? AND prefix=?',(tid,code[:4]))
+    entry = None
+    for candidate in rows:
+        if secrets.compare_digest(_protect(candidate['sealed'],False),code.encode('ascii')):
+            entry = candidate
+    if not entry:
         failures[tid] = recent+[now]
         raise Problem(403,'Код не подходит. Проверьте код и ссылку на задание у руководителя.')
     # Rotate the session, preserving the original profile, name and entire log.
@@ -176,6 +193,13 @@ class Store:
                 if task['closed']:
                     raise Problem(409, 'Задание завершено.')
                 return profile_code(db,tid,field(body.get('profile'),64))
+            if cmd == 'removeMember':
+                profile = field(body.get('profile'),64)
+                # The session and both generations of codes belong to the member.
+                # Historical marks keep the original author and are never cascaded.
+                if not db.execute('DELETE FROM members WHERE task=? AND profile=?',(tid,profile)).rowcount:
+                    raise Problem(404, 'Сотрудник не найден в этом задании.')
+                return {'removed':True}
             if cmd == 'delete':
                 if not task['closed']:
                     raise Problem(409, 'Сначала закройте ссылку.')
@@ -185,6 +209,7 @@ class Store:
             if cmd in ('pause','close'):
                 if cmd == 'close':
                     db.execute('DELETE FROM profile_codes WHERE task=?',(tid,))
+                    db.execute('DELETE FROM profile_pins WHERE task=?',(tid,))
                     self.failures.pop(tid,None)
                 db.execute('UPDATE members SET departed=? WHERE task=? AND departed IS NULL',(now,tid))
                 db.execute('UPDATE tasks SET link=NULL,publication=NULL,closed=? WHERE id=?',
@@ -197,8 +222,10 @@ class Store:
                     db.execute('UPDATE members SET departed=? WHERE task=? AND departed IS NULL',(now,tid))
                     active, link = publication, secrets.token_hex(32)
                     db.execute('UPDATE tasks SET publication=?,link=? WHERE id=?',(active,link,tid))
-            if link and active == publication and origin and not task['closed']:
-                task['url'] = origin + '/#' + link
+            if link and active == publication and not task['closed']:
+                task['sharing'] = True
+                if origin:
+                    task['url'] = origin + '/#' + link
             if cmd == 'share':
                 return task
             if cmd != 'read':
@@ -259,6 +286,16 @@ class Store:
             # BEGIN IMMEDIATE serializes the comparison and insert with every close or correction.
             latest = db.execute('SELECT max(id) FROM marks WHERE task=? AND pos=?',(tid,pos)).fetchone()[0]
             if (latest or 0) != prev:
+                # A reply may be lost after commit. A retry can only acknowledge
+                # this member's exact change from the same previous revision.
+                if latest and body.get('retry') is True:
+                    rows = db.execute('SELECT '+FIELDS+',profile FROM marks WHERE task=? AND pos=? '
+                                      'ORDER BY id DESC LIMIT 2',(tid,pos)).fetchall()
+                    last = dict(rows[0])
+                    prior = rows[1]['id'] if len(rows)>1 else 0
+                    if (prior == prev and last.pop('profile') == profile and last['status'] == status
+                            and last['note'] == note and last['actual'] == actual):
+                        return {'mark':dict(last,mine=1)}
                 raise Problem(409,'Отметка уже изменилась. Проверьте обновлённую строку.')
             saved = db.execute('INSERT INTO marks(task,pos,at,status,nick,note,actual,profile) VALUES(?,?,?,?,?,?,?,?) RETURNING '+FIELDS,
                                (tid,pos,now,status,member['nick'],note,actual,profile)).fetchone()

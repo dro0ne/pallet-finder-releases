@@ -47,10 +47,25 @@ class WindowSessions:
             return not self.sessions and now-self.changed>(3 if self.seen else 60)
 
 
-def watch_windows(server):
+def should_stop(sessions, windows_open=None):
+    if not sessions.expired():
+        return False
+    # A minimized or frozen browser can suspend timers for minutes. Require
+    # the standalone Windows window to be gone as well as an expired lease.
+    if windows_open is not None:
+        try:
+            if windows_open():
+                return False
+        except OSError:
+            pass
+    return True
+
+
+def watch_windows(server, windows_open=None):
     server.window_sessions=WindowSessions()
     def watch():
-        while not server.window_sessions.expired():time.sleep(.5)
+        while not should_stop(server.window_sessions,windows_open):
+            time.sleep(1)
         server.shutdown()
     threading.Thread(target=watch,daemon=True,name='Window lifetime').start()
 

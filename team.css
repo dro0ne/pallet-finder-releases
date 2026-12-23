@@ -96,3 +96,10 @@
 #teamCodeBox{border-top:1px solid var(--border);padding-top:10px;margin-top:12px}
 #teamCodeDigits{color:var(--accent);font-size:21px;letter-spacing:1.5px;user-select:all;white-space:pre;font-variant-numeric:tabular-nums}
 #teamCodeHelp{color:var(--muted);font-size:14px;margin-top:4px}
+#teamRemoveMember{color:var(--red);background:var(--panel)}
+.team-link-alert{padding:10px 14px;border:1px solid var(--warn);border-radius:11px;background:var(--panel);color:var(--warn);font-weight:600;line-height:1.45;text-align:left;overflow-wrap:anywhere;white-space:normal!important;margin-bottom:12px}
+#teamLinkAlert{position:fixed;right:16px;bottom:15px;z-index:45;box-shadow:0 10px 24px #0004;max-width:min(410px,calc(100vw - 32px))}
+#teamDialogAlert{width:100%}
+#teamOpen.needs-attention{border-color:var(--warn);color:var(--warn)}
+#teamOpen.needs-attention::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.team-link-alert[hidden]{display:none!important}

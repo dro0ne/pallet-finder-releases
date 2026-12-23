@@ -141,7 +141,7 @@ def main():
             return
         raise RuntimeError('Не удалось запустить подключение Google-таблиц: порт 8875 занят другим приложением.') from None
     server.daemon_threads = True
-    watch_windows(server)
+    watch_windows(server, app_windows.windows)
     open_window(html)
     # Keep one GUI process alive for the local bridge. No child Python or installation.
     try:server.serve_forever()

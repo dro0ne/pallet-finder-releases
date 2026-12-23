@@ -11,15 +11,29 @@ const labels={all:"Все",pending:"Осталось",found:"Найдено",mis
 const clean=(s:string)=>s.trim().replace(/^s\s*\/\s*n\s*[:#]?\s*|^sn(?:\s+|[:#]\s*)/i,"").replace(/\s/g,"").toUpperCase();
 const time=(at:number)=>new Date(at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
 class RequestError extends Error {constructor(public code:number,msg:string){super(msg)}}
-type Reply={error?:string,code:string,session:string,items?:Item[],task:Job,nick:string,updates:Mark[],more:boolean,mark:Mark};
-async function send(body:object){
-  let r;
+type Reply={error?:string,reason?:string,code:string,session:string,items?:Item[],task:Job,nick:string,updates:Mark[],more:boolean,mark:Mark};
+const connectionError=()=>new RequestError(0,"Нет связи с ПК руководителя. Проверяем подключение. Если адрес сменился, попросите новую ссылку.");
+async function send(body:{cmd:string;[key:string]:unknown}){
+  let r:Response,data:Reply;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),body.cmd==="mark"?15000:40000);
   try {
-    r=await fetch("/api/check",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},
-      keepalive:(body as {cmd?:string}).cmd==="mark",body:JSON.stringify(body),signal:AbortSignal.timeout(40000)});
-  }catch{throw new RequestError(0,"Нет связи с ПК руководителя. Проверьте интернет и уточните, открыта ли программа.");}
-  const data=await r.json().catch(()=>null) as Reply|null;
-  if(!data||!r.ok)throw new RequestError(r.status,data?.error||"Связь с ПК прервалась. Уточните у руководителя, действует ли ссылка.");
+    r=await fetch("/api/check",{method:"POST",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json"},
+      keepalive:body.cmd==="mark",body:JSON.stringify(body),signal:controller.signal});
+    if(!r.headers.get("content-type")?.toLowerCase().startsWith("application/json"))throw connectionError();
+    data=await r.json();
+  }catch{throw connectionError()}
+  finally{clearTimeout(timeout)}
+  // A relay error page (even a 401 or 404) says nothing about the employee's access.
+  if(!data||typeof data!=="object"||r.status>=500)throw connectionError();
+  if(!r.ok){
+    if((r.status===401&&data.reason!=="session_ended")||(r.status===404&&data.reason!=="link_closed")||
+       typeof data.error!=="string")throw connectionError();
+    throw new RequestError(r.status,data.error);
+  }
+  if(body.cmd==="mark"&&(!data.mark||data.mark.pos!==body.pos||data.mark.status!==body.status||!Number.isSafeInteger(data.mark.id)))throw connectionError();
+  if(body.cmd==="read"&&(!Array.isArray(data.updates)||(body.after===undefined&&(!Array.isArray(data.items)||!data.task))))throw connectionError();
+  if((body.cmd==="register"||body.cmd==="resume")&&!/^[a-f0-9]{64}$/.test(data.session))throw connectionError();
   return data;
 }
 
@@ -76,7 +90,7 @@ export default function Page(){
   async function copyCode(){
     const seq=codeSeq.current;
     try{await navigator.clipboard.writeText(myCode);if(seq===codeSeq.current)setCopyText("Код скопирован. Не передавайте его другим сотрудникам.")}
-    catch{if(seq===codeSeq.current)setCopyText("Скопировать не удалось. Запишите эти 10 цифр.")}
+    catch{if(seq===codeSeq.current)setCopyText("Скопировать не удалось. Запишите эти 5 цифр.")}
   }
   useEffect(()=>{
     if(!myCode)return;
@@ -95,7 +109,9 @@ export default function Page(){
     window.addEventListener("hashchange",reload);
     return ()=>window.removeEventListener("hashchange",reload);
   },[]);
+  const loginVersion=useRef(0);
   function leave(){
+    loginVersion.current++;setBusy(false);
     try{if(localStorage.getItem(sessionKey(link))===session)localStorage.removeItem(sessionKey(link))}catch{}
     personal.current?.close();closeProfile();setMine({});entry(true);setLimit(60);
     setSession("");setWho("");setJob(null);setItems([]);setMarks({});setDraft(null);setQuery("");setNick("");setLast(0);setError("");setNotice("");setTab("all");
@@ -112,7 +128,7 @@ export default function Page(){
     setError(text);
   }
   async function register(distinct=false){
-    if(busy||(restore ? loginCode.length!==10 : !nick.trim()||(duplicate&&!distinct)))return;
+    if(busy||(restore ? ![5,10].includes(loginCode.length) : !nick.trim()||(duplicate&&!distinct)))return;
     setBusy(true);setError("");
     try{
       const data=await send(restore?{link,cmd:"resume",code:loginCode}:{link,cmd:"register",nick:nick.trim(),checkNick:!distinct});
@@ -169,14 +185,31 @@ export default function Page(){
   useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(""),3200);return ()=>clearTimeout(t)}},[notice]);
   async function save(change:Draft){
     if(busy)return;
-    setBusy(true);setError("");
+    const generation=loginVersion.current,serial=items[change.pos].serial;
+    const request={cmd:"mark",link,session,...change,actual:change.status==="found"?change.actual:""};
+    setBusy(true);setError("");setNotice("");
     try{
-      const res=await send({cmd:"mark",link,session,...change,actual:change.status==="found"?change.actual:""});
-      merge([res.mark]);setDraft(null);setNotice("Сохранено · "+items[change.pos].serial+" · "+(change.status==="pending"?"Отметка снята":labels[change.status]));setLast(Date.now());
+      let res:Reply;
+      try{res=await send(request)}
+      catch(e){
+        if(!(e instanceof RequestError)||e.code!==0||generation!==loginVersion.current)throw e;
+        setNotice("Проверяем сохранение · "+serial);
+        await new Promise(resolve=>setTimeout(resolve,1200));
+        if(generation!==loginVersion.current)return;
+        res=await send({...request,retry:true});
+      }
+      if(generation!==loginVersion.current)return;
+      merge([res.mark]);setDraft(null);setNotice("Сохранено · "+serial+" · "+(change.status==="pending"?"Отметка снята":labels[change.status]));setLast(Date.now());
     }catch(e){
+      if(generation!==loginVersion.current)return;
+      setNotice("");
+      if(e instanceof RequestError&&e.code===0){
+        setError("Нет подтверждения для "+serial+". Проверьте отметку после восстановления связи. Если адрес сменился, попросите новую ссылку.");
+        return;
+      }
       if(e instanceof RequestError&&e.code===409){setDraft(null);setRetry(v=>v+1)}
       report(e);
-    }finally{setBusy(false)}
+    }finally{if(generation===loginVersion.current)setBusy(false)}
   }
   const mineList=useMemo(()=>Object.values(mine).sort((a,b)=>b.id-a.id),[mine]);
   const mineFound=mineList.filter(m=>m.status==="found").length,mineMissing=mineList.filter(m=>m.status==="missing").length;
@@ -203,17 +236,17 @@ export default function Page(){
           <button type="button" disabled={busy} aria-pressed={!restore} onClick={()=>entry(false)}>Впервые</button>
           <button type="button" disabled={busy} aria-pressed={restore} onClick={()=>entry(true)}>Вернуться в профиль</button>
         </div>
-        {restore?<><p>Введите личный код этого задания. Если вы его не сохранили, попросите код у руководителя.</p>
+        {restore?<><p>Введите 5 цифр из своего профиля. Старый код из 10 цифр тоже действует. Если кода нет, попросите его у руководителя.</p>
           <label htmlFor="access">Код для возврата</label>
-          <input id="access" type="text" inputMode="numeric" autoComplete="off" required maxLength={14} placeholder="10 цифр" value={loginCode}
-            onChange={e=>{setLoginCode(e.target.value.replace(/[^0-9]/g,"").slice(0,10));setError("")}}/>
+          <input id="access" type="text" inputMode="numeric" autoComplete="off" required maxLength={14} placeholder="5 цифр" value={loginCode}
+            onChange={e=>{setLoginCode(e.target.value.replace(/[^0-9]/g,""));setError("")}}/>
         </>:<><p>Введите ник для нового профиля. Ваши отметки сохраняются на ПК руководителя.</p>
           <label htmlFor="nick">Ваш ник</label><div className="search"><UserRound size={20}/><input id="nick" required maxLength={32} placeholder="Например, Саша" value={nick} onChange={e=>{setNick(e.target.value);setDuplicate(false);setError("")}}/></div></>}
         {duplicate&&!restore?<div className="duplicate">
           <p>В этом задании уже есть такой ник. Чтобы сохранить историю в одном профиле, войдите по коду.</p>
           <button type="button" className="primary" disabled={busy} onClick={()=>entry(true)}>Вернуться в профиль</button>
           <button type="button" className="distinct" disabled={busy} onClick={()=>void register(true)}>Я другой сотрудник с таким ником</button>
-        </div>:<button className="primary" disabled={busy||(restore?loginCode.length!==10:!nick.trim())}>{busy?"Открываем…":restore?"Продолжить проверку":"Начать проверку"}</button>}
+        </div>:<button className="primary" disabled={busy||(restore?![5,10].includes(loginCode.length):!nick.trim())}>{busy?"Открываем…":restore?"Продолжить проверку":"Начать проверку"}</button>}
       </form>}{warning}
     </section>:<>
       <section className="overview">
@@ -260,7 +293,7 @@ export default function Page(){
         {codeVisible?<section className="code-panel">
           <div className="line"><b>Код для возврата</b><button onClick={hideCode}>Скрыть</button></div>
           {myCode?<button type="button" className="code-value" aria-label="Скопировать код" onClick={copyCode}>
-            {myCode.slice(0,5)} {myCode.slice(5)} <Copy size={18}/></button>:<p>{codeError||"Получаем код…"}</p>}
+            {myCode} <Copy size={18}/></button>:<p>{codeError||"Получаем код…"}</p>}
           <p role="status">{copyText||"Сохраните код для себя. По действующей ссылке нажмите «Вернуться в профиль» и введите эти цифры."}</p>
         </section>:<button type="button" className="reveal" onClick={openCode}><KeyRound size={17}/>Код для возврата</button>}
         <button type="button" className="primary" onClick={()=>{personal.current?.close();setQuery("");setLimit(60);setTab(counts.pending?"pending":"all");window.scrollTo(0,0)}}>{counts.pending?"Осталось проверить · "+counts.pending:"Вернуться ко всем позициям"}</button>

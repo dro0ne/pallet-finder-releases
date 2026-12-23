@@ -69,6 +69,12 @@ class BackendTests(unittest.TestCase):
 
 
 class LifetimeTests(unittest.TestCase):
+    def test_window_keeps_silent_lease_alive_if_minimized(self):
+        sessions=server.WindowSessions()
+        sessions.touch('window-token-00001','open',sessions.changed-190)
+        self.assertFalse(server.should_stop(sessions,lambda:[123]))
+        self.assertTrue(server.should_stop(sessions,lambda:[]))
+
     def test_last_window_close_reload_and_crash_timeout(self):
         sessions=server.WindowSessions();start=sessions.changed
         self.assertFalse(sessions.expired(start+59));self.assertTrue(sessions.expired(start+61))

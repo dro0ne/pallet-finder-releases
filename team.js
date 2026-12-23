@@ -93,7 +93,7 @@ function teamPresence(p,now,windowMs,closed){
   p.online=Boolean(!closed&&!p.departed&&p.contact&&now-p.contact<windowMs);
 }
 
-function teamPeopleModel(members,events,now,windowMs,closed){
+function teamPeopleModel(members,events,now,windowMs,closed,pcTask=false){
   const people=new Map(),authors=new Map(),names=new Map(),previous=new Map(),removed=new Set();
   function add(id,member){
     const p={...member,id,changes:[],latest:new Map(),found:0,missing:0};
@@ -106,6 +106,12 @@ function teamPeopleModel(members,events,now,windowMs,closed){
   for(const member of members)add(member.profile||'old:'+member.nick,member);
   for(const m of events){
     const id=m.profile||'old:'+m.nick;
+    if(pcTask&&m.profile&&!people.has(id)){
+      // Preserve deleted authors in the log without resurrecting their staff cards.
+      authors.set(m.id,{name:m.nick+' · удалён'});
+      if(m.status==='pending'&&['missing','found'].includes(previous.get(m.pos)?.status))removed.add(m.id);
+      previous.set(m.pos,m);continue;
+    }
     const person=people.get(id)||add(id,{nick:m.nick,joined:null});
     person.changes.push(m);
     person.latest.set(m.pos,m);
@@ -168,20 +174,56 @@ function teamGroups(items,marks,events,person){
     $('teamStop').textContent=pc()?'Завершить задание':'Закрыть доступ';
     $('teamTest').title=pc()?'Проверить интернет-ссылку через localhost.run без отправки списка':'Проверить доступ к облаку без отправки списка';
   }
+  let networkReading=false,networkInfo=null;
+  function showNetworkStatus(){
+    const n=networkInfo;
+    const alert=n?.phase==='checking'?'У ссылки изменился адрес. Проверяем подключение…':
+      n?.phase==='reconnecting'?'Связь с сервисом прервалась. Восстанавливаем доступ…':
+      n?.phase==='uncertain'?'Не удалось проверить доступ сотрудников. Повторим автоматически.':
+      n?.changed?(n.count>1?'Новые ссылки для заданий · '+n.count+'. Откройте и передайте их сотрудникам.':'Адрес изменился. Откройте задание и отправьте сотрудникам новую ссылку.'):'';
+    $('teamOpen').classList.toggle('needs-attention',!!alert);
+    for(const id of ['teamLinkAlert','teamDialogAlert']){
+      const button=$(id);
+      button.textContent=alert;
+      button.hidden=!alert||(id==='teamDialogAlert'&&(!$('teamStart').hidden||
+        (pc()&&task?.id===n?.taskId&&!selectedPerson&&!$('teamView').hidden)));
+    }
+  }
+  async function checkNetwork(){
+    if(networkReading)return;
+    networkReading=true;
+    try{
+      networkInfo=await request('network',{hosting:'pc'});
+      showNetworkStatus();
+    }catch{}finally{networkReading=false}
+  }
+  $('teamLinkAlert').onclick=$('teamDialogAlert').onclick=()=>{
+    chooseHost('pc');showList(networkInfo?.taskId);
+  };
+  setInterval(()=>{if(!document.hidden)void checkNetwork()},10000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkNetwork()});
   function accessState(){
     if(!task)return;
     const visible=pc()&&!task.closed&&!selectedPerson, live=!!task.url;
+    const sharing=live||!!task.sharing, info=task.network;
     $('teamUrl').value=task.url||'';
     $('teamUrl').hidden=$('teamCopy').hidden=!live;
-    $('teamEnable').hidden=!visible||live;
-    $('teamPause').hidden=!visible||!live;
+    $('teamEnable').hidden=!visible||sharing;
+    $('teamPause').hidden=!visible||!sharing;
     $('teamStop').disabled=$('teamEnable').disabled=$('teamPause').disabled=$('teamCopy').disabled=pendingAccess;
     $('teamPcState').hidden=!visible;
+    showNetworkStatus();
     if(!visible)return;
     const note=$('teamPcState');
+    const changed=live&&info?.changed;
     note.classList.toggle('failed',!!linkError);
-    note.classList.toggle('idle',!live);
-    note.textContent=linkError||(pendingAccess?(live?'Останавливаем доступ…':'Задание сохранено на ПК. Получаем адрес и проверяем ссылку…'):
+    note.classList.toggle('idle',!live||!!changed||info?.phase==='uncertain');
+    note.textContent=linkError||(pendingAccess?(sharing?'Останавливаем доступ…':'Задание сохранено на ПК. Получаем адрес и проверяем ссылку…'):
+      info?.phase==='reconnecting'?(info.problem||'Связь с сервисом прервалась.')+' Восстанавливаем доступ. Повторно создавать задание не нужно.':
+      info?.phase==='checking'?'Сервис сменил временный адрес. Проверяем новую ссылку…':
+      changed?(info.reason==='connection'?'Соединение восстановлено. ':'Сервис сменил временный адрес. ')+'Скопируйте новую ссылку и отправьте её сотрудникам. Для входа подойдёт их код.':
+      info?.phase==='uncertain'?'Пока не удалось проверить ссылку с этого ПК. Доступ оставлен включённым. Проверка повторится автоматически.':
+      live&&info?.recoveredAt?'Доступ включён. '+(info.reason==='address'?'Адрес сменился ':'Соединение восстановлено ')+date(info.recoveredAt)+'. Используйте текущую ссылку.':
       live?'Доступ включён через localhost.run. Ссылка временная. После перезапуска отправьте новую ссылку.':
       'Задание сохранено на ПК. Для работы сотрудников включите доступ через localhost.run и отправьте им новую ссылку.');
   }
@@ -195,6 +237,8 @@ function teamGroups(items,marks,events,person){
       const data=await request(cmd,{id});
       if(g!==generation)return;
       task.url=cmd==='share'?data.url:'';
+      task.sharing=cmd==='share';task.network=data.network;
+      void checkNetwork();
     }catch(err){
       if(g===generation)linkError=err.message+' Задание осталось на ПК. Повторно создавать его не нужно.';
     }finally{
@@ -236,6 +280,7 @@ function teamGroups(items,marks,events,person){
     $('teamStart').hidden=next!=='new';$('teamTools').hidden=next==='new';
     $('teamView').hidden=next!=='view';$('teamEmpty').hidden=next!=='wait';
     $('teamHeading').textContent=next==='new'?'Передать список сотруднику':'Проверки сотрудников';
+    showNetworkStatus();
     if(!dlg.open)dlg.showModal();
     $('teamNew').disabled=!tableRows.length;
     return generation;
@@ -282,8 +327,9 @@ function teamGroups(items,marks,events,person){
     $('teamStaff').hidden=!people.length;
     $('teamProfile').hidden=!person;roster.hidden=!!person;
     $('teamPeople').textContent=people.length?'Сотрудники · '+people.length+
-      (task.closed||unavailable?'':'   /   В задании · '+people.filter(p=>p.online).length):'Пока никто не вошёл';
+      (task.closed||unavailable?'':'   /   В задании · '+people.filter(p=>p.online).length):(events.length?'Нет активных профилей':'Пока никто не вошёл');
     $('teamPeople').title='В задании — страница сотрудника выходила на связь за последние 30 секунд.';
+    $('teamRemoveMember').hidden=!pc()||!person?.profile;
     $('teamGetCode').hidden=!pc()||!person||!person.profile||!!task.closed;
     if($('teamGetCode').hidden&&!$('teamCodeBox').hidden)hideCode();
     if(person){
@@ -368,8 +414,9 @@ function teamGroups(items,marks,events,person){
         if(!r.more)break;
       }while(true);
       unavailable=false;
-      if(draw||members.length!==oldMembers.length){
-        staff=teamPeopleModel(members,events,now,windowMs,task.closed);
+      draw=draw||members.length!==oldMembers.length||members.some((m,i)=>m.profile!==oldMembers[i]?.profile);
+      if(draw){
+        staff=teamPeopleModel(members,events,now,windowMs,task.closed,pc());
         if(!staff.people.has(selectedPerson))selectedPerson='';
       }else{
         // Presence-only polls leave the rows, search and scroll position unchanged.
@@ -384,7 +431,7 @@ function teamGroups(items,marks,events,person){
       setError('');$('teamView').hidden=false;$('teamEmpty').hidden=true;
       accessState();
       $('teamSync').textContent=task.closed?'Закрыто '+date(task.closed):'Обновлено в '+new Date().toLocaleTimeString('ru-RU')+' · каждые 5 с';
-      if(draw||members.length!==oldMembers.length)render();else displayPeople();
+      if(draw)render();else displayPeople();
     }catch(e){
       if(g===generation){unavailable=true;if(task)displayPeople();setError(e.message);$('teamSync').textContent='Данные могут быть устаревшими.';$('teamEmpty').textContent='Обновите список заданий.'}
     }finally{
@@ -451,7 +498,7 @@ function teamGroups(items,marks,events,person){
     const id=task.id;
     if(!confirm((remove?'Удалить задание и все его отметки без возможности восстановления?':'Закрыть ссылку для всех сотрудников? Итоги останутся в «Проверках».')+'\n'+task.title))return;
     clearTimeout(timer);const g=++generation;
-    try{await request(remove?'delete':'close',{id});if(g===generation)await showList(remove?null:id)}
+    try{await request(remove?'delete':'close',{id});if(pc())void checkNetwork();if(g===generation)await showList(remove?null:id)}
     catch(e){if(g===generation){setError(e.message);if(!task.closed)timer=setTimeout(()=>refresh(id,false),5000)}}
   }
   $('teamHosting').onclick=e=>{
@@ -470,12 +517,48 @@ function teamGroups(items,marks,events,person){
   $('teamStores').onchange=showPreview;
   $('teamStop').onclick=()=>finish(false);$('teamDelete').onclick=()=>finish(true);
   $('teamCopy').onclick=async()=>{
-    try{await navigator.clipboard.writeText($('teamUrl').value);$('teamCopy').textContent='Скопировано';setTimeout(()=>$('teamCopy').textContent='Скопировать ссылку',1800)}
-    catch{$('teamUrl').select();setError('Ссылка выделена. Нажмите Ctrl+C для копирования.')}
+    const link=task.url,id=task.id,revision=task.network?.revision;
+    if(!link)return;
+    try{
+      await navigator.clipboard.writeText(link);
+      if(task?.url!==link)return;
+      $('teamCopy').textContent='Скопировано';
+      setTimeout(()=>$('teamCopy').textContent='Скопировать ссылку',1800);
+    }catch{
+      $('teamUrl').select();setError('Ссылка выделена. Нажмите Ctrl+C для копирования.');return;
+    }
+    if(pc()&&task.network?.changed&&revision===task.network.revision){
+      try{
+        await request('linkCopied',{id,revision});
+        if(task?.url===link&&task.network?.revision===revision){task.network.changed=false;accessState()}
+        void checkNetwork();
+      }catch{}
+    }
   };
   $('teamRoster').onclick=e=>{
     const button=e.target.closest('button[data-person]');
     if(button)choosePerson(button.dataset.person);
+  };
+  $('teamRemoveMember').onclick=async()=>{
+    const person=staff.people.get(selectedPerson);
+    if(!pc()||!person?.profile||!task||$('teamRemoveMember').disabled)return;
+    if(!confirm('Удалить сотрудника «'+person.name+'» из задания «'+task.title+'»?\n\nЕго вход и коды перестанут действовать. Отметки и автор останутся в журнале. Другие сотрудники продолжат работу.'+
+       (task.closed?'':'\n\nПо общей ссылке можно создать новый профиль.')))return;
+    hideCode();clearTimeout(timer);
+    const id=task.id,g=++generation;
+    $('teamRemoveMember').disabled=true;
+    try{
+      await request('removeMember',{id,profile:person.profile});
+      if(g===generation){
+        selectedPerson='';await refresh(id);
+        toast('Профиль удалён. Отметки сохранены.');
+      }
+    }catch(err){
+      if(g===generation){
+        setError(err.message);
+        if(!task.closed)timer=setTimeout(()=>refresh(id,false),5000);
+      }
+    }finally{$('teamRemoveMember').disabled=false}
   };
   let codeTimer,codeRequest=0;
   function hideCode(){
@@ -496,11 +579,11 @@ function teamGroups(items,marks,events,person){
     try{
       const data=await request('profileCode',{id:task.id,profile:person.id});
       if(seq!==codeRequest)return;
-      if(!/^\d{10}$/.test(data.code))throw Error('Не удалось получить код.');
-      $('teamCodeDigits').textContent=data.code.slice(0,5)+' '+data.code.slice(5);
+      if(!/^\d{5}$/.test(data.code))throw Error('Не удалось получить код.');
+      $('teamCodeDigits').textContent=data.code;
       $('teamCodeCopy').hidden=false;
       $('teamCodeHelp').textContent='Передайте код лично сотруднику «'+person.name+'». По действующей ссылке нужно выбрать «Вернуться в профиль» и ввести код.'+
-        (task.url?'':' Чтобы получить ссылку, нажмите «Все сотрудники» → «Включить доступ».');
+        (task.url?'':task.sharing?' Дождитесь восстановления связи.':' Чтобы получить ссылку, нажмите «Все сотрудники» → «Включить доступ».');
       codeTimer=setTimeout(hideCode,60000);
     }catch(e){if(seq===codeRequest)$('teamCodeHelp').textContent=e.message}
   };

@@ -26,6 +26,7 @@
   <div class="header-right"><span class="offline" id="connectionBadge"><span></span><b>Локальная база</b></span><button id="teamOpen" hidden class="button" title="Управление заданиями сотрудников">Проверки</button><button id="workspaceHistoryBtn" class="button history-open" disabled>История</button><button id="appUpdateBtn" class="button update-btn" aria-label="Обновление приложения" title="Обновление приложения"><svg><use href="#download"/></svg><span>Обновление</span></button><button id="theme" class="icon-btn" aria-label="Переключить тему" title="Переключить тему"><svg><use href="#sun"/></svg></button><button id="helpBtn" class="icon-btn" aria-label="Инструкция" title="Инструкция">?</button></div>
 </header>
 <main>
+  <button type="button" class="team-link-alert" id="teamLinkAlert" hidden aria-live="polite"></button>
   <div class="page-heading"><div><div class="eyebrow">СКЛАД И МАГАЗИНЫ · 2.2</div><h1>Сверка серийников <span>и магазинов</span></h1><p>Загрузите базу палет, затем список товаров с SAP и примечаниями.</p></div><div class="actions"><button id="baseDuplicates" class="button" aria-haspopup="dialog" disabled>Дубли в базе</button><button id="clearFilesBtn" class="button" disabled>Очистить всё</button></div></div>
   <nav class="workflow-nav" aria-label="Шаги сверки"><button id="step1Btn" class="workflow-step active" aria-current="step"><b>1</b><span>Загрузка базы палет<small>Excel или Google Таблица</small></span></button><button id="step2Btn" class="workflow-step"><b>2</b><span>Проверка и сведение<small>SN, SAP магазина и примечания</small></span></button></nav>
   <div id="step1Panel"><section class="step-heading"><div><h2>База расположения товаров</h2><p>Таблица с серийными номерами и подписями «ПАЛЕТ … ⬆».</p></div><div class="source-actions"><button id="googleBtn" class="primary">Google Таблица</button><button id="baseBtn" class="button"><svg><use href="#upload"/></svg>Загрузить Excel</button></div></section>
@@ -92,6 +93,7 @@
       <button class="button" id="teamReload">Обновить</button>
       <button class="button" id="teamNew">Новое задание</button>
     </div>
+    <button type="button" class="team-link-alert" id="teamDialogAlert" hidden></button>
     <div id="teamError" role="alert" hidden></div>
     <div id="teamEmpty" class="team-empty" hidden></div>
     <form id="teamStart" hidden>
@@ -126,6 +128,7 @@
             <button type="button" class="button" id="teamBack">Все сотрудники</button>
             <strong id="teamWho"></strong><span id="teamPresence"></span>
             <button type="button" class="button" id="teamGetCode" aria-expanded="false" aria-controls="teamCodeBox" hidden>Код для возврата</button>
+            <button type="button" class="button" id="teamRemoveMember" hidden>Удалить сотрудника</button>
           </div>
           <div id="teamHistoryInfo"></div>
           <div id="teamCodeBox" hidden>
