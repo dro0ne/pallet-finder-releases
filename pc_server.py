@@ -65,7 +65,8 @@ class EmployeePage:
             return [raw]
 
         method,path = env.get('REQUEST_METHOD'),env.get('PATH_INFO')
-        if not self.origin or env.get('HTTP_HOST') != self.origin[8:] or env.get('QUERY_STRING'):
+        origin = self.origin
+        if not origin or env.get('HTTP_HOST') != origin[8:] or env.get('QUERY_STRING'):
             return send(404,{'error':'Адрес недоступен.'})
         if method=='GET' and path==self.check_path:
             return send(200,self.nonce.encode('ascii'),'text/plain')
@@ -77,7 +78,7 @@ class EmployeePage:
             return send(200,raw,mime)
         if method!='POST' or path!='/api/check':
             return send(404,{'error':'Страница не найдена.'})
-        if env.get('HTTP_ORIGIN')!=self.origin or env.get('HTTP_AUTHORIZATION'):
+        if env.get('HTTP_ORIGIN')!=origin or env.get('HTTP_AUTHORIZATION'):
             return send(403,{'error':'Откройте ссылку от руководителя.'})
         if env.get('CONTENT_TYPE','').split(';')[0] != 'application/json':
             return send(415,{'error':'Нужен JSON.'})
@@ -91,7 +92,7 @@ class EmployeePage:
             data = json.loads(env['wsgi.input'].read(n))
             if not isinstance(data,dict):
                 raise ValueError()
-            reply = self.store.worker(data,self.publication)
+            reply = self.store.worker(data,self.publication,origin)
             self.last_request = time.monotonic()
             return send(200,reply)
         except Problem as e:
@@ -185,18 +186,21 @@ class Publication:
                 continue
         return False
 
-    def start(self):
+    def _listen(self, port):
         from waitress import create_server
-        ssh = Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'OpenSSH'/'ssh.exe'
-        if not ssh.is_file():
-            raise ValueError('Для интернет-ссылки нужен компонент Windows «Клиент OpenSSH». Обратитесь к ИТ-специалисту.')
         channels = {}
-        self.server = create_server(self.page,host='127.0.0.1',port=0,map=channels,
+        self.server = create_server(self.page,host='127.0.0.1',port=port,map=channels,
                                     threads=5,connection_limit=64,max_request_body_size=8192,
                                     max_request_header_size=16384,channel_timeout=20,cleanup_interval=5,
                                     expose_tracebacks=False,ident='PalletFinder')
         self.thread = threading.Thread(target=self._serve,args=(channels,),daemon=True,name='Employee web')
         self.thread.start()
+
+    def start(self):
+        ssh = Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32'/'OpenSSH'/'ssh.exe'
+        if not ssh.is_file():
+            raise ValueError('Для интернет-ссылки нужен компонент Windows «Клиент OpenSSH». Обратитесь к ИТ-специалисту.')
+        self._listen(0)
         self.work = tempfile.TemporaryDirectory(prefix='pf-check-',ignore_cleanup_errors=True)
         Path(self.work.name,'known_hosts').write_text(KNOWN_HOST+'\n',encoding='ascii')
         # Anonymous HTTP publishing. Never use keys, passwords, agents or a port from user input.
@@ -242,10 +246,45 @@ class Publication:
         if self.work:
             self.work.cleanup()
 
+FIXED_PORT = 18876
+
+
+def fixed_origin(raw):
+    """Allow an HTTPS hostname only. The local staff listener is never user-selectable."""
+    if raw == '':
+        return ''
+    value = raw.strip().lower().removesuffix('/') if isinstance(raw,str) else ''
+    label = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    if (len(value)>261 or not re.fullmatch(r'https://(?:'+label+r'\.)+[a-z]{2,63}',value)
+            or value.endswith(('.localhost','.local','.invalid'))):
+        raise ValueError('Укажите постоянный HTTPS-адрес без порта и пути, например https://check.example.org.')
+    return value
+
+
+class FixedPublication(Publication):
+    """Only serve staff over a preconfigured HTTPS frontend on this computer."""
+    def __init__(self, store, origin):
+        super().__init__(store)
+        self.address = fixed_origin(origin)
+
+    def start(self):
+        try:
+            self._listen(FIXED_PORT)
+        except OSError:
+            raise ValueError('Не удалось запустить страницу сотрудников на 127.0.0.1:18876. Проверьте, свободен ли порт.') from None
+        self.page.origin = self.address
+        if not self.verify():
+            raise ValueError('Адрес не ведёт на этот ПК. Проверьте HTTPS и перенаправление на 127.0.0.1:18876 с исходным заголовком Host.')
+
+    def online(self):
+        return bool(self.page.origin and self.thread and self.thread.is_alive() and not self.stopping.is_set())
+
+
 class DesktopHost:
     """One public address for the tasks explicitly shared during this app run."""
     def __init__(self, path=None):
         self.store = Store(path)
+        self.fixed = fixed_origin(self.store.fixed_origin())
         self.lock = threading.RLock()
         self.publisher = None
         self.cancel = threading.Event()
@@ -275,6 +314,9 @@ class DesktopHost:
                 self.publisher.stop()
                 self.publisher = None
 
+    def _publisher(self):
+        return FixedPublication(self.store,self.fixed) if self.fixed else Publication(self.store)
+
     def _phase(self):
         current = self.publisher
         if not current or not self.shared:
@@ -288,7 +330,7 @@ class DesktopHost:
     def _status(self, tid=None):
         phase = self._phase()
         alert = self.notify if phase == 'online' else self.shared
-        return dict(phase=phase, changed=tid in self.notify if tid else bool(self.notify),
+        return dict(phase=phase, fixed=self.fixed, changed=tid in self.notify if tid else bool(self.notify),
                     taskId=next(iter(alert),None), count=len(alert), revision=self.revision,
                     problem=self.problem, reason=self.reason, recoveredAt=self.recovered_at)
 
@@ -296,7 +338,7 @@ class DesktopHost:
         if reason and (self.confirmed != address or reason=='connection'):
             self.recovered_at = time.time_ns()//1000000
         if self.confirmed and self.confirmed != address:
-            self.notify.update(self.shared)
+            self.notify = self.store.pending_links(self.publisher.page.publication,address) & self.shared
             self.revision += 1
         self.confirmed = address
         self.reason = reason
@@ -364,7 +406,7 @@ class DesktopHost:
             if cancelled.is_set() or self.publisher is not previous or not self.shared:
                 return True
             previous.stop()
-            pending = Publication(self.store)
+            pending = self._publisher()
             pending.page.publication = ''
             self.pending = pending
         try:
@@ -393,16 +435,29 @@ class DesktopHost:
 
     def owner(self, body):
         cmd = body.get('cmd')
-        if cmd in ('list','create','profileCode','removeMember'):
+        if cmd in ('list','create','profileCode','removeMember','reopen'):
             return self.store.owner(body)
         with self.lock:
             tid = body.get('id')
             if cmd=='network':
                 return self._status()
-            if cmd=='linkCopied':
-                if body.get('revision') == self.revision:
-                    self.notify.discard(tid)
-                return {'ok':True}
+            if cmd=='connection':
+                return {'origin':self.fixed,'busy':bool(self.shared)}
+            if cmd=='configureConnection':
+                if self.shared or self.publisher or self.pending:
+                    raise ValueError('Сначала приостановите доступ ко всем заданиям на этом ПК.')
+                new_origin = fixed_origin(body.get('origin'))
+                self.store.set_fixed_origin(new_origin)
+                self.fixed = new_origin
+                return {'origin':self.fixed}
+            if cmd=='rotateLink':
+                if (tid not in self.shared or self._phase() not in ('online','uncertain')
+                        or body.get('revision') != self.revision):
+                    raise ValueError('Состояние доступа изменилось. Обновите задание и проверьте адрес.')
+                result = self.store.owner(body,self.publisher.page.publication,self.confirmed)
+                self.notify.discard(tid)
+                result['network'] = self._status(tid)
+                return result
             if cmd=='read':
                 current = self.publisher
                 if current is None or tid not in self.shared:
@@ -426,7 +481,7 @@ class DesktopHost:
                 if task['closed']:
                     raise ValueError('Задание уже закрыто.')
             if self.publisher is None:
-                pending = Publication(self.store)
+                pending = self._publisher()
                 try:
                     pending.start()
                 except BaseException:
@@ -440,10 +495,12 @@ class DesktopHost:
                 raise ValueError(PUBLIC_ERROR)
             try:
                 if cmd=='test':
-                    return {'ok':True}
+                    return {'ok':True,'fixed':self.fixed}
                 result = self.store.owner(body,self.publisher.page.publication,self.confirmed)
                 first = not self.shared
                 self.shared.add(tid)
+                if result.get('addressPending'):
+                    self.notify.add(tid)
                 if first:
                     self.cancel=threading.Event()
                     threading.Thread(target=self._watch,args=(self.cancel,),daemon=True,name='Staff link recovery').start()

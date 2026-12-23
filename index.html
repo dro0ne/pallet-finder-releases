@@ -88,9 +88,20 @@
       </div>
       <span id="teamHostNote">Сотрудники могут работать из любой сети, пока ПК включён и программа открыта.</span>
     </div>
+    <details id="teamConnection">
+      <summary>Адрес сервера на этом ПК</summary>
+      <p>Оставьте поле пустым для временного адреса localhost.run. Для одной постоянной ссылки укажите HTTPS-адрес, который ваш ИТ-специалист уже направил на этот ПК.</p>
+      <label for="teamOrigin">Постоянный адрес</label>
+      <div class="team-tools">
+        <input id="teamOrigin" type="url" autocomplete="off" spellcheck="false" maxlength="262" placeholder="https://check.example.org">
+        <button type="button" class="button" id="teamOriginSave">Сохранить</button>
+      </div>
+      <p>Для ИТ-специалиста. Направляйте запросы только на <code>http://127.0.0.1:18876</code> с исходным заголовком Host. Порт 8875 используется для управления и должен оставаться локальным.</p>
+      <div id="teamOriginInfo" role="status"></div>
+    </details>
     <div class="team-tools" id="teamTools">
       <select id="teamPick" aria-label="Выбрать задание"></select>
-      <button class="button" id="teamReload">Обновить</button>
+      <button class="button" id="teamReload">Обновить список</button>
       <button class="button" id="teamNew">Новое задание</button>
     </div>
     <button type="button" class="team-link-alert" id="teamDialogAlert" hidden></button>
@@ -115,11 +126,16 @@
         <input id="teamUrl" aria-label="Ссылка сотрудника" readonly>
         <button id="teamCopy" class="primary">Скопировать ссылку</button>
         <button id="teamEnable" class="primary" hidden>Включить доступ</button>
+        <button id="teamRotate" type="button" class="button" hidden>Обновить ссылку</button>
         <button id="teamPause" class="button" hidden>Приостановить</button>
         <button id="teamStop" class="button">Закрыть доступ</button>
       </div>
       <div id="teamPcState" role="status" hidden></div>
-      <div id="teamClosed" class="team-tools" hidden>Доступ закрыт. Итоги сохранены.<button class="text-btn" id="teamDelete">Удалить задание</button></div>
+      <div id="teamClosed" class="team-tools" hidden>
+        <span>Задание завершено. Итоги сохранены.</span>
+        <button id="teamReopen" type="button" class="primary" hidden>Возобновить задание</button>
+        <button class="text-btn" id="teamDelete">Удалить задание</button>
+      </div>
       <div class="team-meta"><span id="teamSync" role="status"></span><span id="teamPeople"></span></div>
       <section id="teamStaff" hidden aria-label="Сотрудники задания">
         <div id="teamRoster" role="group" aria-label="Открыть профиль сотрудника"></div>

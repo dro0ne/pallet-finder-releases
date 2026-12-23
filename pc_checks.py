@@ -15,7 +15,10 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS tasks(
     id TEXT PRIMARY KEY, title TEXT NOT NULL, created INTEGER NOT NULL,
     total INTEGER NOT NULL, items TEXT NOT NULL, closed INTEGER,
-    link TEXT UNIQUE, publication TEXT
+    link TEXT UNIQUE, publication TEXT, link_origin TEXT
+);
+CREATE TABLE IF NOT EXISTS pc_settings(
+    name TEXT PRIMARY KEY, value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS members(
     profile TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks ON DELETE CASCADE,
@@ -161,10 +164,12 @@ class Store:
         with closing(sqlite3.connect(self.path,timeout=10)) as db:
             db.execute('PRAGMA journal_mode=WAL')
             db.executescript(SCHEMA)
+            if 'link_origin' not in {x[1] for x in db.execute('PRAGMA table_info(tasks)')}:
+                db.execute('ALTER TABLE tasks ADD COLUMN link_origin TEXT')
             # A new app instance must never expose an old list automatically.
             with db:
-                db.execute('UPDATE tasks SET link=NULL,publication=NULL WHERE publication IS NOT NULL')
-                db.execute('UPDATE members SET departed=coalesce(seen,joined) WHERE departed IS NULL')
+                db.execute('UPDATE tasks SET publication=NULL WHERE publication IS NOT NULL')
+                db.execute('UPDATE members SET seen=0 WHERE departed IS NULL AND seen<>0')
 
     @contextmanager
     def connect(self, write=True):
@@ -184,11 +189,11 @@ class Store:
             if cmd == 'list':
                 return {'tasks':[dict(x) for x in db.execute('SELECT '+HEADER+' FROM tasks ORDER BY created DESC,rowid DESC')]}
             tid = field(body.get('id'),40)
-            row = db.execute('SELECT '+HEADER+',publication,link FROM tasks WHERE id=?',(tid,)).fetchone()
+            row = db.execute('SELECT '+HEADER+',publication,link,link_origin FROM tasks WHERE id=?',(tid,)).fetchone()
             if not row:
                 raise Problem(404, 'Задание не найдено на этом ПК.')
             task = dict(row)
-            active, link = task.pop('publication'), task.pop('link')
+            active, link, issued = task.pop('publication'), task.pop('link'), task.pop('link_origin')
             if cmd == 'profileCode':
                 if task['closed']:
                     raise Problem(409, 'Задание завершено.')
@@ -200,43 +205,77 @@ class Store:
                 if not db.execute('DELETE FROM members WHERE task=? AND profile=?',(tid,profile)).rowcount:
                     raise Problem(404, 'Сотрудник не найден в этом задании.')
                 return {'removed':True}
+            if cmd == 'reopen':
+                # Restore this task locally. Never republish an expired link or session.
+                if not task['closed'] or body.get('closedAt') != task['closed']:
+                    raise Problem(409, 'Состояние задания изменилось. Нажмите «Обновить список».')
+                db.execute('UPDATE tasks SET closed=NULL,publication=NULL,link=NULL,link_origin=NULL WHERE id=?',(tid,))
+                db.execute('UPDATE members SET departed=? WHERE task=? AND departed IS NULL',(now,tid))
+                db.execute('DELETE FROM profile_codes WHERE task=?',(tid,))
+                db.execute('DELETE FROM profile_pins WHERE task=?',(tid,))
+                self.failures.pop(tid,None)
+                return {'reopened':True}
             if cmd == 'delete':
                 if not task['closed']:
                     raise Problem(409, 'Сначала закройте ссылку.')
                 db.execute('DELETE FROM tasks WHERE id=?',(tid,))
                 self.failures.pop(tid,None)
                 return {'removed':True}
-            if cmd in ('pause','close'):
-                if cmd == 'close':
-                    db.execute('DELETE FROM profile_codes WHERE task=?',(tid,))
-                    db.execute('DELETE FROM profile_pins WHERE task=?',(tid,))
-                    self.failures.pop(tid,None)
-                db.execute('UPDATE members SET departed=? WHERE task=? AND departed IS NULL',(now,tid))
-                db.execute('UPDATE tasks SET link=NULL,publication=NULL,closed=? WHERE id=?',
-                           (task['closed'] or (now if cmd=='close' else None),tid))
+            if cmd == 'pause':
+                # Disconnect the task from the live server without discarding its link.
+                db.execute('UPDATE tasks SET publication=NULL WHERE id=?',(tid,))
+                db.execute('UPDATE members SET seen=0 WHERE task=? AND departed IS NULL',(tid,))
                 return {'ok':True}
-            if cmd == 'share':
+            if cmd == 'close':
+                db.execute('DELETE FROM profile_codes WHERE task=?',(tid,))
+                db.execute('DELETE FROM profile_pins WHERE task=?',(tid,))
+                self.failures.pop(tid,None)
+                db.execute('UPDATE members SET departed=? WHERE task=? AND departed IS NULL',(now,tid))
+                db.execute('UPDATE tasks SET link=NULL,link_origin=NULL,publication=NULL,closed=? WHERE id=?',
+                           (task['closed'] or now,tid))
+                return {'ok':True}
+            if cmd in ('share','rotateLink'):
                 if task['closed'] or not origin or not publication:
                     raise Problem(409, 'Невозможно открыть доступ к заданию.')
-                if active != publication or not link:
+                if cmd == 'rotateLink':
+                    if not link or active != publication or not secrets.compare_digest(digest(link),token(body.get('previous'))):
+                        raise Problem(409, 'Ссылка уже изменилась или приостановлена. Откройте задание заново.')
                     db.execute('UPDATE members SET departed=? WHERE task=? AND departed IS NULL',(now,tid))
-                    active, link = publication, secrets.token_hex(32)
-                    db.execute('UPDATE tasks SET publication=?,link=? WHERE id=?',(active,link,tid))
-            if link and active == publication and not task['closed']:
-                task['sharing'] = True
-                if origin:
-                    task['url'] = origin + '/#' + link
-            if cmd == 'share':
+                    link = None
+                if active != publication or not link:
+                    if not link:
+                        link, issued = secrets.token_hex(32), origin
+                    active = publication
+                    db.execute('UPDATE tasks SET publication=?,link=?,link_origin=? WHERE id=?',(active,link,issued,tid))
+            if link and not task['closed']:
+                task['linkRef'] = digest(link)
+                if publication and active == publication:
+                    task['sharing'] = True
+                    if origin and origin == issued:
+                        task['url'] = issued + '/#' + link
+                    elif origin:
+                        task['addressPending'] = True
+            if cmd in ('share','rotateLink'):
                 return task
             if cmd != 'read':
                 raise Problem(403, 'Действие недоступно.')
             return self.read(db,task,body,now)
 
-    def has_links(self, publication):
+    def pending_links(self, publication, origin):
         with self.connect(False) as db:
-            return bool(db.execute('SELECT 1 FROM tasks WHERE publication=? LIMIT 1',(publication,)).fetchone())
+            return {r[0] for r in db.execute('SELECT id FROM tasks WHERE publication=? AND link_origin IS NOT ?',
+                                             (publication,origin))}
 
-    def worker(self, body, publication):
+    def fixed_origin(self):
+        with self.connect(False) as db:
+            row = db.execute("SELECT value FROM pc_settings WHERE name='origin'").fetchone()
+            return row[0] if row else ''
+
+    def set_fixed_origin(self, origin):
+        with self.connect() as db:
+            db.execute("INSERT OR REPLACE INTO pc_settings(name,value) VALUES('origin',?)",(origin,))
+
+    def worker(self, body, publication, origin):
         cmd = body.get('cmd')
         if cmd not in ('read','register','leave','mark','myCode','resume'):
             raise Problem(403,'Действие недоступно.')
@@ -244,11 +283,16 @@ class Store:
             raise Problem(404, INVALID)
         with self.connect() as db:
             now = now_ms()
-            row = db.execute('SELECT '+HEADER+' FROM tasks WHERE link=? AND publication=? AND closed IS NULL',
+            row = db.execute('SELECT '+HEADER+',link_origin FROM tasks WHERE link=? AND publication=? AND closed IS NULL',
                              (body['link'],publication)).fetchone()
             if not row:
+                if db.execute('SELECT 1 FROM tasks WHERE link=? AND publication IS NULL AND closed IS NULL',
+                              (body['link'],)).fetchone():
+                    raise Problem(423,'Руководитель приостановил доступ. Дождитесь возобновления.')
                 raise Problem(404,INVALID)
             task = dict(row)
+            if not origin or task.pop('link_origin') != origin:
+                raise Problem(423,'Доступ по этому адресу ожидает подтверждения руководителя.')
             tid = task['id']
             if cmd == 'resume':
                 return resume(db,tid,body.get('code'),now,self.failures)

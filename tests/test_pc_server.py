@@ -33,7 +33,7 @@ class LocalChecksTest(unittest.TestCase):
         return tid,url.split('#')[1]
 
     def staff(self,cmd,**params):
-        return self.db.worker(dict({'link':self.link,'cmd':cmd},**params),self.web.publication)
+        return self.db.worker(dict({'link':self.link,'cmd':cmd},**params),self.web.publication,self.origin)
 
     def enroll(self):
         return self.staff('register',nick='Саша')['session']
@@ -58,7 +58,7 @@ class LocalChecksTest(unittest.TestCase):
         for path in ('/api/team','/api/state','/api/app-close','/api/app-update/install','/health','/../team_check.py'):
             self.assertEqual(self.http(path)[0],404)
             self.assertEqual(self.http(path,{'cmd':'list'})[0],404)
-        for cmd in ('list','create','share','delete','close','pause','test','removeMember','network','linkCopied'):
+        for cmd in ('list','create','share','delete','close','pause','test','removeMember','network','linkCopied','rotateLink','configureConnection','connection','reopen'):
             self.assertEqual(self.http('/api/check',dict(cmd=cmd,link=self.link,_window='x'))[0],403)
         req = dict(cmd='register',nick='Тест',link=self.link)
         self.assertEqual(self.http('/api/check',req,origin='https://other.invalid')[0],403)
@@ -81,6 +81,9 @@ class LocalChecksTest(unittest.TestCase):
         self.assertEqual((status,json.loads(body)['reason']),(401,'session_ended'))
         self.db.owner(dict(cmd='pause',id=self.id))
         status,body = self.http('/api/check',req)
+        self.assertEqual(status,423)
+        self.db.owner(dict(cmd='close',id=self.id))
+        status,body = self.http('/api/check',req)
         self.assertEqual((status,json.loads(body)['reason']),(404,'link_closed'))
 
     def test_retry_after_lost_reply_does_not_duplicate_or_overwrite(self):
@@ -100,6 +103,85 @@ class LocalChecksTest(unittest.TestCase):
             self.staff('mark',**dict(req,actual='8'),retry=True)
         self.assertEqual(e.exception.status,409)
         self.assertEqual(len(self.staff('read',session=session)['updates']),2)
+
+    def test_legacy_task_waits_for_owner_and_preserves_results(self):
+        session=self.enroll()
+        self.staff('mark',pos=1,prev=0,session=session,status='found')
+        # 2.2.21 recorded the secret but not the address used to issue it.
+        with self.db.connect() as db:
+            db.execute('ALTER TABLE tasks DROP COLUMN link_origin')
+        reopened=Store(self.file)
+        self.assertNotIn('url',reopened.owner(dict(cmd='read',id=self.id))['task'])
+        task=reopened.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)
+        self.assertTrue(task['addressPending'])
+        self.assertNotIn('url',task)
+        with self.assertRaises(Problem):
+            reopened.worker(dict(link=self.link,session=session,cmd='read'),self.web.publication,self.origin)
+        changed=reopened.owner(dict(cmd='rotateLink',id=self.id,previous=task['linkRef']),self.web.publication,self.origin)
+        self.assertNotEqual(changed['url'].split('#')[1],self.link)
+        data=reopened.owner(dict(cmd='read',id=self.id))
+        self.assertEqual(len(data['members']),1)
+        self.assertEqual([x['status'] for x in data['updates']],['found'])
+
+    def test_concurrent_manager_windows_exactly_one_renewal(self):
+        task=self.db.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)
+        def rotate(_):
+            try:
+                new=self.db.owner(dict(cmd='rotateLink',id=self.id,previous=task['linkRef']),self.web.publication,self.origin)
+                return new['url']
+            except Problem as e:
+                self.assertEqual(e.status,409)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            urls=list(filter(None,pool.map(rotate,range(2))))
+        self.assertEqual(len(urls),1)
+        self.assertEqual(self.db.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)['url'],urls[0])
+
+    @unittest.skipUnless(sys.platform == 'win32','Uses Windows profile protection')
+    def test_reopen_old_closed_task_locally_with_history(self):
+        session=self.enroll()
+        first=self.staff('mark',pos=0,prev=0,status='found',session=session,note='С полки')['mark']
+        owner=self.db.owner(dict(cmd='read',id=self.id))
+        profile=owner['members'][0]['profile']
+        self.staff('myCode',session=session)
+        self.db.owner(dict(cmd='close',id=self.id))
+        with self.db.connect() as db:
+            db.execute('ALTER TABLE tasks DROP COLUMN link_origin')
+        host=pc_server.DesktopHost(self.file)
+        self.addCleanup(host.stop)
+        task=host.owner(dict(cmd='read',id=self.id))['task']
+        self.assertTrue(task['closed'])
+        args=dict(id=self.id,cmd='reopen',closedAt=task['closed'])
+        with patch.object(pc_server,'_host',host),patch.object(pc_server,'Publication') as service:
+            with self.assertRaises(ValueError):
+                team_check.call(dict(args,hosting='pc',_window='bad'))
+            with self.assertRaises(Problem):
+                host.owner(dict(args,closedAt=task['closed']-1))
+            self.assertTrue(team_check.call(dict(args,hosting='pc',_window=team_check.WINDOW))['reopened'])
+            service.assert_not_called()
+        with self.assertRaises(Problem):
+            host.owner(args)
+        result=host.owner(dict(cmd='read',id=self.id))
+        self.assertFalse(result['task']['closed'])
+        self.assertNotIn('url',result['task'])
+        self.assertEqual(len(result['members']),1)
+        self.assertEqual(result['members'][0]['profile'],profile)
+        self.assertEqual(result['updates'],owner['updates'])
+        self.assertEqual(len(host.owner(dict(cmd='list'))['tasks']),1)
+        self.db=host.store
+        fresh=self.db.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)['url'].split('#')[1]
+        self.assertNotEqual(fresh,self.link)
+        for link in (self.link,fresh):
+            with self.assertRaises(Problem):
+                self.staff('read',session=session,link=link)
+        code=host.owner(dict(cmd='profileCode',id=self.id,profile=profile))['code']
+        key=self.staff('resume',code=code,link=fresh)['session']
+        self.assertEqual(self.staff('read',session=key,link=fresh)['updates'],[first])
+        self.staff('mark',pos=1,prev=0,session=key,link=fresh,status='found')
+        self.assertEqual(len(host.owner(dict(cmd='read',id=self.id))['updates']),2)
+        host.owner(dict(cmd='close',id=self.id))
+        host.owner(dict(cmd='delete',id=self.id))
+        with self.assertRaises(Problem):
+            host.owner(args)
 
     def test_scoped_sessions_and_presence(self):
         a,b = self.enroll(),self.enroll()
@@ -148,9 +230,8 @@ class LocalChecksTest(unittest.TestCase):
         with self.assertRaises(Problem):
             self.staff('read',session=key)
         fresh = self.db.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)['url'].split('#')[1]
-        self.assertNotEqual(fresh,self.link)
-        with self.assertRaises(Problem):
-            self.staff('read',session=key,link=fresh)
+        self.assertEqual(fresh,self.link)
+        self.assertEqual(self.staff('read',session=key,link=fresh)['updates'],[])
         with self.assertRaises(Problem):
             self.db.owner(dict(cmd='delete',id=self.id))
         self.db.owner(dict(cmd='close',id=self.id))
@@ -191,8 +272,8 @@ class LocalChecksTest(unittest.TestCase):
         self.db = Store(self.file)
         self.web = pc_server.EmployeePage(self.db)
         self.link = self.db.owner(dict(cmd='share',id=self.id),self.web.publication,self.origin)['url'].split('#')[1]
-        with self.assertRaises(Problem):
-            self.staff('resume',code=user_code,link=old_link)
+        self.assertEqual(self.link,old_link)
+        self.assertEqual(len(self.staff('read',session=session)['updates']),1)
         returned = self.staff('resume',code=user_code[:2]+' '+user_code[2:],nick='Подмена')
         self.assertEqual(returned['nick'],'Саша')
         current = returned['session']
@@ -350,7 +431,7 @@ class LinkRecoveryTests(unittest.TestCase):
         self.publisher=self.host.publisher
         self.cancel=self.host.cancel
 
-    def test_change_during_live_connection_verified_once_and_acknowledged(self):
+    def test_address_change_requires_explicit_owner_approval(self):
         old=self.first['url']
         self.publisher.address='https://changed.example'
         self.publisher.checked=False
@@ -362,13 +443,23 @@ class LinkRecoveryTests(unittest.TestCase):
         self.publisher.checked=True
         self.assertTrue(self.host._check(self.cancel))
         task=self.host.owner(dict(cmd='read',id=self.job))['task']
-        self.assertEqual(task['url'],old.replace('first','changed'))
+        self.assertNotIn('url',task)
+        self.assertTrue(task['addressPending'])
         self.assertTrue(task['network']['changed'])
         self.assertIs(self.host.publisher,self.publisher)
-        self.host.owner(dict(cmd='linkCopied',id=self.job,revision=0))
         self.assertTrue(self.host.owner(dict(cmd='network'))['changed'])
-        self.host.owner(dict(cmd='linkCopied',id=self.job,revision=task['network']['revision']))
+        with self.assertRaises(Problem):
+            self.host.store.worker(dict(cmd='register',nick='Тест',link=old.split('#')[1]),
+                                   self.publisher.page.publication,self.publisher.address)
+        args=dict(cmd='rotateLink',id=self.job,previous=task['linkRef'],revision=task['network']['revision'])
+        with self.assertRaises(ValueError):
+            self.host.owner(dict(args,revision=0))
+        approved = self.host.owner(args)
+        self.assertTrue(approved['url'].startswith('https://changed.example/#'))
+        self.assertNotEqual(approved['url'].split('#')[1],old.split('#')[1])
         self.assertFalse(self.host.owner(dict(cmd='network'))['changed'])
+        with self.assertRaises(Problem):
+            self.host.owner(args)
 
     def test_failure_then_recovery_survives_without_reopening_paused_tasks(self):
         another=self.host.owner(dict(cmd='create',title='Two',items=[dict(serial='SN2')]))['id']
@@ -386,6 +477,70 @@ class LinkRecoveryTests(unittest.TestCase):
         self.assertTrue(self.cancel.is_set())
         self.host._check(self.cancel)
         self.assertIsNone(self.host.publisher)
+
+    def test_manual_rotation_is_scoped_and_needs_local_proof(self):
+        second=self.host.owner(dict(cmd='create',title='Two',items=[dict(serial='SN2')]))['id']
+        other=self.host.owner(dict(cmd='share',id=second))
+        old=self.first['url'].split('#')[1]
+        db=self.host.store
+        def call(cmd,link=old,**data):
+            return db.worker(dict(cmd=cmd,link=link,**data),self.publisher.page.publication,self.publisher.address)
+        session=call('register',nick='QA')['session']
+        call('mark',pos=0,prev=0,session=session,status='found')
+        args=dict(cmd='rotateLink',id=self.job,previous=self.first['linkRef'],revision=self.first['network']['revision'])
+        with patch.object(pc_server,'_host',self.host):
+            with self.assertRaises(ValueError):
+                team_check.call(dict(args,hosting='pc',_window='bad'))
+            with self.assertRaises(Problem):
+                call('rotateLink',session=session,previous=args['previous'])
+            self.assertEqual(self.host.owner(dict(cmd='read',id=self.job))['task']['url'],self.first['url'])
+            new=team_check.call(dict(args,hosting='pc',_window=team_check.WINDOW))
+        self.assertNotEqual(new['url'],self.first['url'])
+        with self.assertRaises(Problem):
+            call('read',session=session)
+        with self.assertRaises(Problem):
+            call('register',nick='QA')
+        with self.assertRaises(Problem):
+            call('read',link=new['url'].split('#')[1],session=session)
+        self.assertEqual(self.host.owner(dict(cmd='read',id=second))['task']['url'],other['url'])
+        state=self.host.owner(dict(cmd='read',id=self.job))
+        self.assertEqual(len(state['members']),1)
+        self.assertEqual(len(state['updates']),1)
+        self.assertTrue(state['members'][0]['departed'])
+
+    def test_stable_address_survives_pause_restart_and_network_change(self):
+        with self.assertRaises(ValueError):
+            self.host.owner(dict(cmd='configureConnection',origin='https://office.example.org'))
+        self.host.owner(dict(cmd='pause',id=self.job))
+        for bad in ('http://a.org','https://127.0.0.1','https://bad.org:8875','https://a.org/app',
+                    'https://a.org#id','https://someone@a.org','https://a.org?q','https://x.localhost',None):
+            with self.assertRaises(ValueError):
+                self.host.owner(dict(cmd='configureConnection',origin=bad))
+        self.host.owner(dict(cmd='configureConnection',origin='https://OFFICE.example.org/'))
+        class Gateway(self.Fake):
+            def __init__(self,store,origin):
+                super().__init__(store)
+                self.address=origin
+        with patch.object(pc_server,'FixedPublication',Gateway):
+            pending=self.host.owner(dict(cmd='share',id=self.job))
+            self.assertTrue(pending['addressPending'])
+            self.assertNotIn('url',pending)
+            stable=self.host.owner(dict(cmd='rotateLink',id=self.job,previous=pending['linkRef'],
+                                        revision=pending['network']['revision']))['url']
+            self.assertTrue(stable.startswith('https://office.example.org/#'))
+            self.host.publisher.up=False
+            self.assertTrue(self.host._check(self.host.cancel))
+            self.assertEqual(self.host.owner(dict(cmd='read',id=self.job))['task']['url'],stable)
+            self.host.owner(dict(cmd='pause',id=self.job))
+            self.assertEqual(self.host.owner(dict(cmd='share',id=self.job))['url'],stable)
+            self.host.stop()
+            again=pc_server.DesktopHost(self.host.store.path)
+            self.addCleanup(again.stop)
+            self.assertEqual(again.owner({'cmd':'connection'})['origin'],'https://office.example.org')
+            task=again.owner(dict(cmd='read',id=self.job))['task']
+            self.assertNotIn('url',task)
+            self.assertFalse(task.get('sharing'))
+            self.assertEqual(again.owner(dict(cmd='share',id=self.job))['url'],stable)
 
     def test_pause_while_reconnecting_wins(self):
         self.publisher.up=False

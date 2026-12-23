@@ -11,6 +11,15 @@
 .team-tools>:is(input,select){flex:1 1 270px}
 #teamTools{margin-bottom:16px}
 #teamName{margin-top:7px}
+#teamConnection{margin:0 0 15px;color:var(--muted);font-size:14px}
+#teamConnection summary{width:fit-content;color:var(--blue);cursor:pointer;padding:4px 0}
+#teamConnection[open]{border:1px solid var(--border);padding:10px 16px;border-radius:12px}
+#teamConnection p{margin:6px 0 12px}
+#teamConnection .team-tools{margin:5px 0 10px}
+#teamOriginInfo{color:var(--accent)}
+#teamOriginInfo.failed,#teamRotate.attention{color:var(--warn)}
+#teamRotate.attention{border-color:var(--warn)}
+#teamShare{row-gap:8px}
 #teamUrl{color:var(--blue)}
 #teamClosed,.team-meta{justify-content:space-between}
 #teamStop,#teamDelete,#teamError{color:var(--red)}

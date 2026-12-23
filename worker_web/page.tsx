@@ -55,6 +55,7 @@ export default function Page(){
   const [job,setJob]=useState<Job|null>(null),[items,setItems]=useState<Item[]>([]),[marks,setMarks]=useState<Record<number,Mark>>({});
   const [query,setQuery]=useState(""),[tab,setTab]=useState<keyof typeof labels>("all"),[limit,setLimit]=useState(60);
   const [busy,setBusy]=useState(false),[draft,setDraft]=useState<Draft|null>(null),[last,setLast]=useState(0);
+  const [pendingMark,setPendingMark]=useState<Draft|null>(null),[paused,setPaused]=useState(false);
   const [notice,setNotice]=useState(""), [retry,setRetry]=useState(0);
   const modal=useRef<HTMLDialogElement>(null),search=useRef<HTMLInputElement>(null);
   const [restore,setRestore]=useState(false),[loginCode,setLoginCode]=useState(""),[duplicate,setDuplicate]=useState(false);
@@ -111,7 +112,7 @@ export default function Page(){
   },[]);
   const loginVersion=useRef(0);
   function leave(){
-    loginVersion.current++;setBusy(false);
+    loginVersion.current++;setBusy(false);setPendingMark(null);setPaused(false);
     try{if(localStorage.getItem(sessionKey(link))===session)localStorage.removeItem(sessionKey(link))}catch{}
     personal.current?.close();closeProfile();setMine({});entry(true);setLimit(60);
     setSession("");setWho("");setJob(null);setItems([]);setMarks({});setDraft(null);setQuery("");setNick("");setLast(0);setError("");setNotice("");setTab("all");
@@ -123,6 +124,7 @@ export default function Page(){
   }
   function report(e:unknown){
     const text=e instanceof Error?e.message:"Не удалось подключиться.";
+    if(e instanceof RequestError && e.code===423)setPaused(true);
     if(e instanceof RequestError && e.code===404){leave();setFatal(text);return}
     if(e instanceof RequestError && e.code===401)leave();
     setError(text);
@@ -168,8 +170,8 @@ export default function Page(){
           after=res.updates.at(-1)?.id??after??0;
           if(!res.more)break;
         }
-        setLast(Date.now());
-        setError(old=>old.startsWith("Нет связи")||old.startsWith("Связь")||old.startsWith("Сервис временно")?"":old);
+        setLast(Date.now());setPaused(false);
+        setError(old=>old.startsWith("Руководитель приостановил")||old.startsWith("Доступ по этому адресу")||old.startsWith("Нет связи")||old.startsWith("Связь")||old.startsWith("Сервис временно")?"":old);
       }catch(e){if(active)report(e)}
       finally{loading=false}
     }
@@ -183,10 +185,22 @@ export default function Page(){
     if(!draft)modal.current?.close();
   },[draft]);
   useEffect(()=>{if(notice){const t=setTimeout(()=>setNotice(""),3200);return ()=>clearTimeout(t)}},[notice]);
+  useEffect(()=>{
+    if(!pendingMark)return;
+    const mark=marks[pendingMark.pos];
+    if(!mark||mark.id<=pendingMark.prev)return;
+    const matches=mark.mine&&mark.status===pendingMark.status&&mark.note===pendingMark.note.trim()&&
+      mark.actual===(pendingMark.status==="found"?pendingMark.actual.trim():"");
+    setPendingMark(null);
+    if(matches){
+      setNotice("Сохранено · "+items[mark.pos].serial);
+      setDraft(old=>old===pendingMark?null:old);
+    }else setError("Позиция "+items[mark.pos].serial+" уже изменена. Проверьте её перед исправлением.");
+  },[pendingMark,marks,items]);
   async function save(change:Draft){
-    if(busy)return;
+    if(busy||paused)return;
     const generation=loginVersion.current,serial=items[change.pos].serial;
-    const request={cmd:"mark",link,session,...change,actual:change.status==="found"?change.actual:""};
+    const request={cmd:"mark",link,session,...change,retry:pendingMark===change,actual:change.status==="found"?change.actual:""};
     setBusy(true);setError("");setNotice("");
     try{
       let res:Reply;
@@ -199,15 +213,15 @@ export default function Page(){
         res=await send({...request,retry:true});
       }
       if(generation!==loginVersion.current)return;
-      merge([res.mark]);setDraft(null);setNotice("Сохранено · "+serial+" · "+(change.status==="pending"?"Отметка снята":labels[change.status]));setLast(Date.now());
+      setPendingMark(null);merge([res.mark]);setDraft(null);setNotice("Сохранено · "+serial+" · "+(change.status==="pending"?"Отметка снята":labels[change.status]));setLast(Date.now());
     }catch(e){
       if(generation!==loginVersion.current)return;
       setNotice("");
       if(e instanceof RequestError&&e.code===0){
-        setError("Нет подтверждения для "+serial+". Проверьте отметку после восстановления связи. Если адрес сменился, попросите новую ссылку.");
+        setPendingMark(change);
         return;
       }
-      if(e instanceof RequestError&&e.code===409){setDraft(null);setRetry(v=>v+1)}
+      if(e instanceof RequestError&&e.code===409){setPendingMark(null);setDraft(null);setRetry(v=>v+1)}
       report(e);
     }finally{if(generation===loginVersion.current)setBusy(false)}
   }
@@ -222,7 +236,13 @@ export default function Page(){
       [item.serial,item.pallet,item.model,item.store,m?.actual,m?.note,m?.nick].some(f=>f&&clean(f).includes(q))))
       .sort((a,b)=>Number(clean(b.item.serial)===q)-Number(clean(a.item.serial)===q));
   },[query,items,marks,tab]);
-  const warning=error?<div className="warning" role="alert"><CircleAlert size={19}/>{error}<button onClick={()=>{setError("");setRetry(v=>v+1)}}>Обновить</button></div>:null;
+  const warning=pendingMark||error?<div className="warning" role="alert">
+    <CircleAlert size={19}/>
+    {pendingMark&&<>Нет подтверждения для {items[pendingMark.pos]?.serial}.
+      <button type="button" disabled={busy||paused} onClick={()=>save(pendingMark)}>Повторить отправку</button>
+      <button type="button" disabled={busy} onClick={()=>setPendingMark(null)}>Скрыть</button></>}
+    {error&&<>{error}<button type="button" onClick={()=>{setError("");setRetry(v=>v+1)}}>Обновить</button></>}
+  </div>:null;
   return <main>
     <header><span className="logo"><Package size={23}/></span><b>PalletFinder</b>
       {job&&<button className="who" disabled={busy} onClick={openProfile} aria-label={"Мой профиль · "+who}><UserRound size={17}/><span>{who}</span></button>}
@@ -276,9 +296,9 @@ export default function Page(){
             {item.store&&<Stores value={item.store}/>}
             {m&&<div className="author">{m.nick} · {time(m.at)}{m.actual&&<b> · Фактически {m.actual}</b>}{m.note&&<p>{m.note}</p>}</div>}
             <div className="actions">
-              <button disabled={busy} aria-pressed={status==="found"} onClick={()=>save({...start,status:status==="found"?"pending":"found"})}><span className="box">{status==="found"&&<Check size={17} strokeWidth={3}/>}</span>{status==="found"?"Найдено":"Нашёл"}</button>
-              <button disabled={busy} aria-pressed={status==="missing"} onClick={()=>save({...start,status:status==="missing"?"pending":"missing"})}>{status==="missing"?<><RotateCw size={15}/>Не найдено</>:"Не нашёл"}</button>
-              <button aria-label="Указать палету или комментарий" title="Палета и комментарий" disabled={busy} onClick={()=>setDraft(start)}><PencilLine size={20}/></button>
+              <button disabled={busy||paused||!!pendingMark} aria-pressed={status==="found"} onClick={()=>save({...start,status:status==="found"?"pending":"found"})}><span className="box">{status==="found"&&<Check size={17} strokeWidth={3}/>}</span>{status==="found"?"Найдено":"Нашёл"}</button>
+              <button disabled={busy||paused||!!pendingMark} aria-pressed={status==="missing"} onClick={()=>save({...start,status:status==="missing"?"pending":"missing"})}>{status==="missing"?<><RotateCw size={15}/>Не найдено</>:"Не нашёл"}</button>
+              <button aria-label="Указать палету или комментарий" title="Палета и комментарий" disabled={busy||paused||!!pendingMark} onClick={()=>setDraft(start)}><PencilLine size={20}/></button>
             </div>
           </article>})}
         {!visible.length&&<div className="empty">{query?"По этому запросу в разделе нет позиций.":tab==="pending"?"Все позиции проверены.":"Пока нет позиций."}
@@ -315,11 +335,11 @@ export default function Page(){
       <dialog ref={modal} onCancel={()=>setDraft(null)}>
         {draft&&<form onSubmit={e=>{e.preventDefault();void save(draft)}}>
           <div className="line"><strong>{items[draft.pos].serial}</strong><button type="button" aria-label="Закрыть" onClick={()=>setDraft(null)}><X/></button></div>
-          <label>Результат<select value={draft.status} onChange={e=>setDraft({...draft,status:e.target.value as Status})}>
+          <label>Результат<select disabled={busy||!!pendingMark} value={draft.status} onChange={e=>setDraft({...draft,status:e.target.value as Status})}>
             <option value="pending">Ещё не проверено</option><option value="found">Найдено</option><option value="missing">Не найдено</option></select></label>
-          {draft.status==="found"&&<label>Фактическая палета<input maxLength={48} placeholder="Номер палеты" value={draft.actual} onChange={e=>setDraft({...draft,actual:e.target.value})}/></label>}
-          <label>Комментарий<textarea rows={3} maxLength={280} value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
-          {warning}<button disabled={busy} className="primary">Сохранить</button>
+          {draft.status==="found"&&<label>Фактическая палета<input disabled={busy||!!pendingMark} maxLength={48} placeholder="Номер палеты" value={draft.actual} onChange={e=>setDraft({...draft,actual:e.target.value})}/></label>}
+          <label>Комментарий<textarea disabled={busy||!!pendingMark} rows={3} maxLength={280} value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
+          {warning}<button disabled={busy||paused||!!pendingMark} className="primary">Сохранить</button>
         </form>}
       </dialog>
       {notice&&<output aria-live="polite">{notice}</output>}

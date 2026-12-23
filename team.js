@@ -159,20 +159,49 @@ function teamGroups(items,marks,events,person){
   $('teamOpen').hidden=$('teamCreate').hidden=false;
   let generation=0,timer,task=null,items=[],members=[],marks=new Map(),events=[],filter='all',preview=[],output=[];
   let selectedPerson='',staff=teamPeopleModel([],[],0,0,false),unavailable=false;
-  let hosting='pc',pendingAccess=false,linkError='';
+  let hosting='pc',pendingAccess='',linkError='',fixed='',connectionSeq=0;
   const pc=()=>hosting==='pc';
+  function describeHost(){
+    $('teamConnection').hidden=!pc();
+    $('teamHostNote').textContent=pc()?'Сервер на этом ПК. Оставьте программу открытой. Адрес '+(fixed||'временный, через localhost.run')+'.':
+      'Задания прежних версий остаются в облаке. Сотрудники смогут работать и при выключенном ПК.';
+    $('teamPcNotice').textContent='Список и отметки сохраняются на этом ПК. По ссылке любой получатель сможет ввести ник и отмечать позиции. '+
+      (fixed?'Проверьте, что постоянный адрес ведёт на этот ПК.':'Запросы проходят через localhost.run. Используйте сервис, если это разрешено в вашей сети. При смене адреса понадобится ваше подтверждение.');
+    $('teamTest').title=pc()?'Проверить подключение к этому ПК без отправки списка':'Проверить доступ к облаку без отправки списка';
+  }
+  async function connection(save=false){
+    if(!pc())return;
+    const seq=++connectionSeq, input=$('teamOrigin'), info=$('teamOriginInfo');
+    $('teamOriginSave').disabled=input.disabled=true;
+    info.textContent=save?'Сохраняем…':'Проверяем настройки…';
+    try{
+      const data=await request(save?'configureConnection':'connection',save?{origin:input.value.trim()}:{});
+      if(seq!==connectionSeq)return;
+      input.value=fixed=data.origin||'';
+      describeHost();
+      info.classList.toggle('failed',!!data.busy);
+      info.textContent=data.busy?'Чтобы изменить адрес, приостановите все задания на этом ПК.':
+        save?'Настройки сохранены. Доступ проверяется при включении задания.':'Изменения применяются ко всем заданиям на этом ПК.';
+      $('teamOriginSave').disabled=input.disabled=!!data.busy;
+    }catch(e){
+      if(seq!==connectionSeq)return;
+      info.textContent=e.message;info.classList.add('failed');
+      $('teamOriginSave').disabled=input.disabled=!save;
+    }
+  }
+  $('teamConnection').ontoggle=()=>{if($('teamConnection').open)void connection()};
+  $('teamOriginSave').onclick=()=>connection(true);
   function chooseHost(next){
     hosting=next;
+    $('teamConnection').open=false;
     for(const button of $('teamHosting').querySelectorAll('button')){
       button.setAttribute('aria-pressed',String(button.dataset.hosting===hosting));
     }
-    $('teamHostNote').textContent=pc()?'Можно работать из любой сети. Оставьте ПК включённым и программу открытой.':
-      'Задания прежних версий остаются в облаке. Сотрудники смогут работать и при выключенном ПК.';
+    describeHost();
     $('teamPcNotice').hidden=!pc();
     $('teamCloudNotice').hidden=pc();
     $('teamSubmit').textContent=pc()?'Создать интернет-ссылку':'Создать ссылку в облаке';
     $('teamStop').textContent=pc()?'Завершить задание':'Закрыть доступ';
-    $('teamTest').title=pc()?'Проверить интернет-ссылку через localhost.run без отправки списка':'Проверить доступ к облаку без отправки списка';
   }
   let networkReading=false,networkInfo=null;
   function showNetworkStatus(){
@@ -180,7 +209,7 @@ function teamGroups(items,marks,events,person){
     const alert=n?.phase==='checking'?'У ссылки изменился адрес. Проверяем подключение…':
       n?.phase==='reconnecting'?'Связь с сервисом прервалась. Восстанавливаем доступ…':
       n?.phase==='uncertain'?'Не удалось проверить доступ сотрудников. Повторим автоматически.':
-      n?.changed?(n.count>1?'Новые ссылки для заданий · '+n.count+'. Откройте и передайте их сотрудникам.':'Адрес изменился. Откройте задание и отправьте сотрудникам новую ссылку.'):'';
+      n?.changed?(n.count>1?'Адрес изменился. Подтвердите смену ссылки в заданиях · '+n.count:'Адрес изменился. Откройте задание, чтобы обновить ссылку.'):'';
     $('teamOpen').classList.toggle('needs-attention',!!alert);
     for(const id of ['teamLinkAlert','teamDialogAlert']){
       const button=$(id);
@@ -194,6 +223,7 @@ function teamGroups(items,marks,events,person){
     networkReading=true;
     try{
       networkInfo=await request('network',{hosting:'pc'});
+      if(typeof networkInfo.fixed==='string'&&networkInfo.fixed!==fixed){fixed=networkInfo.fixed;describeHost()}
       showNetworkStatus();
     }catch{}finally{networkReading=false}
   }
@@ -205,45 +235,54 @@ function teamGroups(items,marks,events,person){
   function accessState(){
     if(!task)return;
     const visible=pc()&&!task.closed&&!selectedPerson, live=!!task.url;
-    const sharing=live||!!task.sharing, info=task.network;
+    const sharing=live||!!task.sharing, info=task.network, pending=!!task.addressPending;
     $('teamUrl').value=task.url||'';
     $('teamUrl').hidden=$('teamCopy').hidden=!live;
     $('teamEnable').hidden=!visible||sharing;
     $('teamPause').hidden=!visible||!sharing;
-    $('teamStop').disabled=$('teamEnable').disabled=$('teamPause').disabled=$('teamCopy').disabled=pendingAccess;
+    $('teamRotate').hidden=!visible||(!live&&!pending);
+    $('teamRotate').classList.toggle('attention',pending);
+    $('teamRotate').disabled=$('teamStop').disabled=$('teamEnable').disabled=$('teamPause').disabled=$('teamCopy').disabled=!!pendingAccess;
     $('teamPcState').hidden=!visible;
     showNetworkStatus();
     if(!visible)return;
     const note=$('teamPcState');
-    const changed=live&&info?.changed;
     note.classList.toggle('failed',!!linkError);
-    note.classList.toggle('idle',!live||!!changed||info?.phase==='uncertain');
-    note.textContent=linkError||(pendingAccess?(sharing?'Останавливаем доступ…':'Задание сохранено на ПК. Получаем адрес и проверяем ссылку…'):
-      info?.phase==='reconnecting'?(info.problem||'Связь с сервисом прервалась.')+' Восстанавливаем доступ. Повторно создавать задание не нужно.':
-      info?.phase==='checking'?'Сервис сменил временный адрес. Проверяем новую ссылку…':
-      changed?(info.reason==='connection'?'Соединение восстановлено. ':'Сервис сменил временный адрес. ')+'Скопируйте новую ссылку и отправьте её сотрудникам. Для входа подойдёт их код.':
-      info?.phase==='uncertain'?'Пока не удалось проверить ссылку с этого ПК. Доступ оставлен включённым. Проверка повторится автоматически.':
-      live&&info?.recoveredAt?'Доступ включён. '+(info.reason==='address'?'Адрес сменился ':'Соединение восстановлено ')+date(info.recoveredAt)+'. Используйте текущую ссылку.':
-      live?'Доступ включён через localhost.run. Ссылка временная. После перезапуска отправьте новую ссылку.':
-      'Задание сохранено на ПК. Для работы сотрудников включите доступ через localhost.run и отправьте им новую ссылку.');
+    note.classList.toggle('idle',!live||pending||info?.phase==='uncertain');
+    note.textContent=linkError||(pendingAccess==='rotateLink'?'Обновляем ссылку…':
+      pendingAccess==='pause'?'Приостанавливаем доступ…':
+      pendingAccess?'Задание сохранено на ПК. Проверяем подключение…':
+      info?.phase==='reconnecting'?(info.problem||'Связь с сервисом прервалась.')+' Восстанавливаем доступ. Ссылку не меняем.':
+      info?.phase==='checking'?'Проверяем новый адрес. Доступ по нему пока закрыт.':
+      pending?'Адрес сервера изменился. Доступ по новому адресу закрыт. Нажмите «Обновить ссылку» и передайте её сотрудникам.':
+      info?.phase==='uncertain'?'Пока не удалось проверить связь с этим ПК. Проверка повторится автоматически.':
+      live&&info?.recoveredAt&&info.reason==='connection'?'Доступ включён. Соединение восстановлено '+date(info.recoveredAt)+'.':
+      live?'Доступ включён. Сервер на этом ПК. '+(info?.fixed?'Адрес постоянный.':'Сервис может сменить временный адрес. В этом случае потребуется ваше подтверждение.'):
+      task.linkRef?'Доступ приостановлен. Если адрес прежний, после включения подойдёт та же ссылка.':
+      members.length?'Задание возобновлено. Нажмите «Включить доступ». Отправьте новую ссылку и выдайте каждому сотруднику код из его карточки.':
+      'Задание сохранено на ПК. Включите доступ и отправьте ссылку сотрудникам.');
   }
   async function setAccess(cmd){
     if(pendingAccess||!task||!pc())return;
-    if(cmd==='pause'&&!confirm('Отключить сотрудников от задания? Все отметки сохранятся. Для продолжения понадобится новая ссылка.'))return;
+    if(cmd==='pause'&&!confirm('Приостановить доступ к заданию? Отметки, профили и ключ ссылки сохранятся.'))return;
+    const rotate=cmd==='rotateLink';
+    if(rotate&&(!task.linkRef||!confirm('Обновить ссылку для задания «'+task.title+'»?\n\nСтарая ссылка и сеансы сотрудников перестанут действовать. Профили, коды и отметки сохранятся. Отправьте сотрудникам новую ссылку.')))return;
     clearTimeout(timer);
     const id=task.id,g=++generation;
-    linkError='';pendingAccess=true;accessState();
+    linkError='';pendingAccess=cmd;accessState();
     try{
-      const data=await request(cmd,{id});
+      const data=await request(cmd,rotate?{id,previous:task.linkRef,revision:task.network?.revision}:{id});
       if(g!==generation)return;
-      task.url=cmd==='share'?data.url:'';
-      task.sharing=cmd==='share';task.network=data.network;
+      if(cmd==='pause'){
+        task.url='';task.sharing=false;task.addressPending=false;task.network=null;
+      }else task=data;
+      if(rotate)toast('Старая ссылка отключена. Скопируйте новую ссылку для сотрудников.');
       void checkNetwork();
     }catch(err){
       if(g===generation)linkError=err.message+' Задание осталось на ПК. Повторно создавать его не нужно.';
     }finally{
       if(g===generation){
-        pendingAccess=false;accessState();
+        pendingAccess='';accessState();
         timer=setTimeout(()=>refresh(id,false),500);
       }
     }
@@ -275,13 +314,17 @@ function teamGroups(items,marks,events,person){
   }
   function change(next){
     hideCode();
-    clearTimeout(timer);generation++;setError('');linkError='';pendingAccess=false;
+    clearTimeout(timer);generation++;setError('');linkError='';pendingAccess='';
     for(const b of $('teamHosting').querySelectorAll('button'))b.disabled=false;
     $('teamStart').hidden=next!=='new';$('teamTools').hidden=next==='new';
     $('teamView').hidden=next!=='view';$('teamEmpty').hidden=next!=='wait';
     $('teamHeading').textContent=next==='new'?'Передать список сотруднику':'Проверки сотрудников';
     showNetworkStatus();
-    if(!dlg.open)dlg.showModal();
+    if(!dlg.open){
+      dlg.showModal();
+      if(pc())void request('connection').then(data=>{fixed=data.origin||'';describeHost()}).catch(()=>{});
+      void checkNetwork();
+    }
     $('teamNew').disabled=!tableRows.length;
     return generation;
   }
@@ -323,6 +366,7 @@ function teamGroups(items,marks,events,person){
     accessState();
     $('teamShare').hidden=!!task.closed||!!person;
     $('teamClosed').hidden=!task.closed||!!person;
+    $('teamReopen').hidden=!pc()||!task.closed||!!person;
     $('teamMeter').hidden=!!person;
     $('teamStaff').hidden=!people.length;
     $('teamProfile').hidden=!person;roster.hidden=!!person;
@@ -427,7 +471,7 @@ function teamGroups(items,marks,events,person){
           teamPresence(p,now,windowMs,task.closed);
         }
       }
-      if(task.url)linkError='';
+      if(task.url&&initial)linkError='';
       setError('');$('teamView').hidden=false;$('teamEmpty').hidden=true;
       accessState();
       $('teamSync').textContent=task.closed?'Закрыто '+date(task.closed):'Обновлено в '+new Date().toLocaleTimeString('ru-RU')+' · каждые 5 с';
@@ -494,9 +538,24 @@ function teamGroups(items,marks,events,person){
       if(g===generation)formStatus(err.message+' Перед повтором нажмите «К заданиям» и проверьте, появилась ли ссылка.',false,true);
     }
   };
+  $('teamReopen').onclick=async()=>{
+    if(!pc()||!task?.closed||$('teamReopen').disabled)return;
+    const id=task.id,closedAt=task.closed;
+    if(!confirm('Возобновить задание «'+task.title+'»?\n\nПрофили, отметки и журнал сохранятся. Доступ останется выключенным, пока вы не нажмёте «Включить доступ». Старые ссылка и коды больше не действуют.'))return;
+    clearTimeout(timer);
+    const g=++generation;
+    $('teamReopen').disabled=$('teamDelete').disabled=true;
+    try{
+      await request('reopen',{id,closedAt});
+      if(g!==generation)return;
+      await showList(id);
+      if(pc()&&task?.id===id&&!task.closed)toast('Задание возобновлено. Для сотрудников включите доступ.');
+    }catch(e){if(g===generation)setError(e.message)}
+    finally{$('teamReopen').disabled=$('teamDelete').disabled=false}
+  };
   async function finish(remove){
     const id=task.id;
-    if(!confirm((remove?'Удалить задание и все его отметки без возможности восстановления?':'Закрыть ссылку для всех сотрудников? Итоги останутся в «Проверках».')+'\n'+task.title))return;
+    if(!confirm((remove?'Удалить задание и все его отметки без возможности восстановления?':pc()?'Завершить задание? Ссылка и коды перестанут действовать. Профили и отметки сохранятся. Для временного отключения выберите «Приостановить».':'Закрыть ссылку для всех сотрудников? Итоги останутся в «Проверках».')+'\n'+task.title))return;
     clearTimeout(timer);const g=++generation;
     try{await request(remove?'delete':'close',{id});if(pc())void checkNetwork();if(g===generation)await showList(remove?null:id)}
     catch(e){if(g===generation){setError(e.message);if(!task.closed)timer=setTimeout(()=>refresh(id,false),5000)}}
@@ -510,6 +569,7 @@ function teamGroups(items,marks,events,person){
   };
   $('teamEnable').onclick=()=>setAccess('share');
   $('teamPause').onclick=()=>setAccess('pause');
+  $('teamRotate').onclick=()=>setAccess('rotateLink');
   $('teamCreate').onclick=()=>{chooseHost('pc');create()};
   $('teamNew').onclick=create;
   $('teamOpen').onclick=$('teamCancel').onclick=$('teamReload').onclick=()=>showList($('teamPick').value);
@@ -517,7 +577,7 @@ function teamGroups(items,marks,events,person){
   $('teamStores').onchange=showPreview;
   $('teamStop').onclick=()=>finish(false);$('teamDelete').onclick=()=>finish(true);
   $('teamCopy').onclick=async()=>{
-    const link=task.url,id=task.id,revision=task.network?.revision;
+    const link=task.url;
     if(!link)return;
     try{
       await navigator.clipboard.writeText(link);
@@ -526,13 +586,6 @@ function teamGroups(items,marks,events,person){
       setTimeout(()=>$('teamCopy').textContent='Скопировать ссылку',1800);
     }catch{
       $('teamUrl').select();setError('Ссылка выделена. Нажмите Ctrl+C для копирования.');return;
-    }
-    if(pc()&&task.network?.changed&&revision===task.network.revision){
-      try{
-        await request('linkCopied',{id,revision});
-        if(task?.url===link&&task.network?.revision===revision){task.network.changed=false;accessState()}
-        void checkNetwork();
-      }catch{}
     }
   };
   $('teamRoster').onclick=e=>{
